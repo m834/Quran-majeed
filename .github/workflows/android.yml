@@ -1,0 +1,31 @@
+name: Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["android/**", "data/bundle/**", ".github/workflows/android.yml"]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android platform 37.2
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+      - name: Build debug and release
+        run: ./gradlew assembleDebug assembleRelease
+      - name: Report APK size
+        run: ls -l app/build/outputs/apk/release/*.apk | awk '{printf "Release APK: %.1f MB\n", $5/1048576}' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quran-majeed-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

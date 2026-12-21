@@ -1,0 +1,82 @@
+package app.quranmajeed.ui
+
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import app.quranmajeed.QuranApp
+import app.quranmajeed.ui.screens.HubScreen
+import app.quranmajeed.ui.screens.MushafScreen
+import app.quranmajeed.ui.screens.QuranNav
+import app.quranmajeed.ui.screens.QuranShell
+import app.quranmajeed.ui.screens.SplashScreen
+import app.quranmajeed.ui.screens.SurahReaderScreen
+
+val LocalApp = staticCompositionLocalOf<QuranApp> { error("QuranApp not provided") }
+
+private object Routes {
+    const val SPLASH = "splash"
+    const val HUB = "hub"
+    const val QURAN = "quran"
+    const val READ = "read/{surah}/{ayah}"
+    const val MUSHAF = "mushaf/{page}"
+    fun read(surah: Int, ayah: Int) = "read/$surah/$ayah"
+    fun mushaf(page: Int) = "mushaf/$page"
+}
+
+@Composable
+fun AppNavigation(app: QuranApp) {
+    val nav = rememberNavController()
+    val quranNav = remember(nav) { NavQuran(nav) }
+    CompositionLocalProvider(LocalApp provides app) {
+        NavHost(
+            nav, startDestination = Routes.SPLASH,
+            enterTransition = { fadeIn() }, exitTransition = { fadeOut() },
+        ) {
+            composable(Routes.SPLASH) {
+                SplashScreen(onDone = {
+                    nav.navigate(Routes.HUB) { popUpTo(Routes.SPLASH) { inclusive = true } }
+                })
+            }
+            composable(Routes.HUB) {
+                HubScreen(
+                    onOpenQuran = { nav.navigate(Routes.QURAN) },
+                    onContinue = { s, a -> nav.navigate(Routes.QURAN); nav.navigate(Routes.read(s, a)) },
+                )
+            }
+            composable(Routes.QURAN) { QuranShell(quranNav) }
+            composable(
+                Routes.READ,
+                listOf(navArgument("surah") { type = NavType.IntType }, navArgument("ayah") { type = NavType.IntType }),
+            ) { entry ->
+                val args = entry.arguments!!
+                SurahReaderScreen(
+                    args.getInt("surah"), args.getInt("ayah"),
+                    onBack = { nav.popBackStack() },
+                    onOpenMushaf = { page -> nav.navigate(Routes.mushaf(page)) { popUpTo(Routes.QURAN) } },
+                )
+            }
+            composable(Routes.MUSHAF, listOf(navArgument("page") { type = NavType.IntType })) { entry ->
+                MushafScreen(
+                    entry.arguments!!.getInt("page"),
+                    onBack = { nav.popBackStack() },
+                    onOpenTranslation = { s, a -> nav.navigate(Routes.read(s, a)) { popUpTo(Routes.QURAN) } },
+                )
+            }
+        }
+    }
+}
+
+private class NavQuran(private val nav: NavHostController) : QuranNav {
+    override fun openSurah(surah: Int, ayah: Int) = nav.navigate(Routes.read(surah, ayah))
+    override fun openPage(page: Int) = nav.navigate(Routes.mushaf(page))
+    override fun backToHub() { nav.popBackStack(Routes.HUB, inclusive = false) }
+}

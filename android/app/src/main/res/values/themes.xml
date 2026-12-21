@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="emerald_dark">#FF17493A</color>
+    <color name="paper">#FFF6F1E7</color>
+
+    <style name="Theme.QuranMajeed" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- System splash: emerald with the star emblem, then the Compose splash takes over. -->
+    <style name="Theme.QuranMajeed.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/emerald_dark</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_emblem</item>
+        <item name="postSplashScreenTheme">@style/Theme.QuranMajeed</item>
+    </style>
+</resources>

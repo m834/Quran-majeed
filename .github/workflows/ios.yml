@@ -1,0 +1,26 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["ios/**", "data/bundle/**", ".github/workflows/ios.yml"]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: xcodegen generate
+      - name: Build for the simulator
+        run: |
+          xcodebuild -project QuranMajeed.xcodeproj -scheme QuranMajeed \
+            -destination 'generic/platform=iOS Simulator' \
+            -configuration Debug CODE_SIGNING_ALLOWED=NO build | tail -n 40
+          exit ${PIPESTATUS[0]}

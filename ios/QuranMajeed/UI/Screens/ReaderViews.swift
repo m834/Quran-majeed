@@ -1,0 +1,387 @@
+import SwiftUI
+
+private let bismillah = "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ"
+
+/// Ayah-by-ayah reading with translation, recitation and per-ayah actions.
+struct SurahReaderView: View {
+    let surahId: Int
+    let startAyah: Int
+    @Binding var path: NavigationPath
+    @Environment(UserStore.self) private var user
+    @Environment(RecitationPlayer.self) private var player
+    @Environment(\.quran) private var quran
+    @Environment(\.dismiss) private var dismiss
+    @State private var ayahs: [Ayah] = []
+    @State private var visibleAyah: Int?
+    @State private var showSettings = false
+    @State private var noteFor: Ayah?
+    @State private var noteText = ""
+
+    var body: some View {
+        let surah = quran.surah(surahId)
+        let colors = ReaderColors.of(user.settings.theme)
+        ZStack(alignment: .bottom) {
+            colors.background.ignoresSafeArea()
+            StarPattern(color: colors.gold, opacity: 0.14).frame(height: 200).frame(maxHeight: .infinity, alignment: .top)
+                .ignoresSafeArea(edges: .top)
+            VStack(spacing: 0) {
+                header(surah, colors)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(spacing: 12) {
+                            if surahId != 1 && surahId != 9 {
+                                Text(bismillah).font(AppFont.quran(user.settings.arabicSize + 2)).foregroundStyle(colors.ink)
+                                    .padding(.vertical, 8)
+                            }
+                            ForEach(ayahs) { a in
+                                AyahCard(ayah: a, surah: surah, colors: colors, noteFor: $noteFor, noteText: $noteText)
+                                    .id(a.ayah)
+                                    .onAppear { visibleAyah = a.ayah; user.setLastRead(LastRead(surah: a.surah, ayah: a.ayah, page: a.page)) }
+                            }
+                        }
+                        .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 120)
+                    }
+                    .onChange(of: ayahs) { _, _ in
+                        if startAyah > 1 { proxy.scrollTo(startAyah, anchor: .top) }
+                    }
+                    .onChange(of: player.ayah) { _, new in
+                        if player.surah == surahId, new > 0 { withAnimation { proxy.scrollTo(new, anchor: .center) } }
+                    }
+                }
+            }
+            if player.active { PlayerBar(colors: colors).padding(.horizontal, 16).padding(.bottom, 8) }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .task(id: surahId) { ayahs = quran.ayahs(surah: surahId) }
+        .sheet(isPresented: $showSettings) { ReaderSettingsSheet().presentationDetents([.medium, .large]) }
+        .alert("Note · \(noteFor?.ref ?? "")", isPresented: Binding(get: { noteFor != nil }, set: { if !$0 { noteFor = nil } })) {
+            TextField("Your reflection on this ayah", text: $noteText, axis: .vertical)
+            Button("Save") { if let a = noteFor { user.saveNote(a.surah, a.ayah, text: noteText) }; noteFor = nil }
+            Button("Cancel", role: .cancel) { noteFor = nil }
+        }
+    }
+
+    private func header(_ surah: Surah, _ colors: ReaderColors) -> some View {
+        VStack(spacing: 4) {
+            HStack(spacing: 0) {
+                IconButton(systemName: "chevron.left", label: "Back", tint: colors.ink) { dismiss() }
+                VStack(spacing: 1) {
+                    Text(surah.nameEn).font(.system(size: 16, weight: .semibold)).foregroundStyle(colors.ink)
+                    Text("\(surah.meaningEn) · \(surah.ayahCount) ayahs").font(.system(size: 12)).foregroundStyle(colors.muted)
+                }
+                .frame(maxWidth: .infinity)
+                IconButton(systemName: "book", label: "Mushaf view", tint: colors.ink) {
+                    let page = ayahs.first { $0.ayah == (visibleAyah ?? 1) }?.page ?? surah.firstPage
+                    path.removeLast()
+                    path.append(Route.mushaf(page: page))
+                }
+                IconButton(systemName: "slider.horizontal.3", label: "Reading settings", tint: colors.ink) { showSettings = true }
+            }
+            .padding(.horizontal, 8)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(TranslationMode.allCases) { m in
+                        Pill(label: m.rawValue, selected: user.settings.translation == m) { user.settings.translation = m }
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .padding(.bottom, 10)
+        }
+    }
+}
+
+private struct AyahCard: View {
+    let ayah: Ayah
+    let surah: Surah
+    let colors: ReaderColors
+    @Binding var noteFor: Ayah?
+    @Binding var noteText: String
+    @Environment(UserStore.self) private var user
+    @Environment(RecitationPlayer.self) private var player
+
+    var body: some View {
+        let playing = player.surah == ayah.surah && player.ayah == ayah.ayah
+        let marked = user.isBookmarked(ayah.surah, ayah.ayah)
+        let hasNote = user.note(ayah.surah, ayah.ayah) != nil
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 0) {
+                RefBadge(text: ayah.ref)
+                Spacer()
+                IconButton(systemName: "play", label: "Play from this ayah", tint: colors.ink, size: 40) {
+                    player.play(surah: surah.id, from: ayah.ayah, ayahCount: surah.ayahCount, reciter: user.reciter)
+                }
+                IconButton(systemName: marked ? "bookmark.fill" : "bookmark", label: marked ? "Remove bookmark" : "Bookmark",
+                           tint: marked ? Palette.emerald : colors.ink, size: 40) { user.toggleBookmark(ayah.surah, ayah.ayah) }
+                IconButton(systemName: hasNote ? "square.and.pencil.circle.fill" : "square.and.pencil", label: hasNote ? "Edit note" : "Add note",
+                           tint: hasNote ? Palette.emerald : colors.ink, size: 40) {
+                    noteText = user.note(ayah.surah, ayah.ayah)?.text ?? ""
+                    noteFor = ayah
+                }
+                ShareLink(item: shareText(surahName: surah.nameEn, ayah: ayah)) {
+                    Image(systemName: "square.and.arrow.up").font(.system(size: 17, weight: .medium)).foregroundStyle(colors.ink)
+                        .frame(width: 40, height: 40)
+                }
+                .accessibilityLabel("Share")
+            }
+            Text(ayah.text)
+                .font(AppFont.quran(user.settings.arabicSize))
+                .lineSpacing(user.settings.arabicSize * 0.7)
+                .foregroundStyle(colors.ink)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .multilineTextAlignment(.trailing)
+                .environment(\.layoutDirection, .rightToLeft)
+            if user.settings.translation.showsEnglish {
+                Text(ayah.en).font(.system(size: 15)).lineSpacing(4).foregroundStyle(colors.ink.opacity(0.86))
+            }
+            if user.settings.translation.showsUrdu {
+                Text(ayah.ur).font(AppFont.urdu(16)).lineSpacing(10).foregroundStyle(colors.ink.opacity(0.86))
+                    .frame(maxWidth: .infinity, alignment: .trailing).multilineTextAlignment(.trailing)
+                    .environment(\.layoutDirection, .rightToLeft)
+            }
+        }
+        .padding(16)
+        .background(colors.page, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(RoundedRectangle(cornerRadius: 18).stroke(playing ? Palette.emerald : colors.line, lineWidth: playing ? 1.5 : 1))
+    }
+}
+
+/// Floating glass player, shown while a recitation is active.
+struct PlayerBar: View {
+    let colors: ReaderColors
+    @Environment(RecitationPlayer.self) private var player
+    @Environment(\.quran) private var quran
+
+    var body: some View {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(player.reciter.name).font(.system(size: 14, weight: .semibold)).foregroundStyle(colors.ink).lineLimit(1)
+                Text(player.error ?? "\(quran.surah(max(player.surah, 1)).nameEn) · Ayah \(player.ayah)\(player.repeatEach > 1 ? " · Repeat \(player.repeatEach)x" : "")")
+                    .font(.system(size: 12)).foregroundStyle(player.error == nil ? colors.muted : .red).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            IconButton(systemName: "backward.end.fill", label: "Previous ayah", tint: colors.ink) { player.previous() }
+            Button { player.toggle() } label: {
+                Group {
+                    if player.buffering && !player.playing { ProgressView().tint(.white) } else {
+                        Image(systemName: player.playing ? "pause.fill" : "play.fill").font(.system(size: 18)).foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 48, height: 48).background(Palette.emerald, in: Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(player.playing ? "Pause" : "Play")
+            IconButton(systemName: "forward.end.fill", label: "Next ayah", tint: colors.ink) { player.next() }
+            IconButton(systemName: "xmark", label: "Stop", tint: colors.muted, size: 40) { player.stop() }
+        }
+        .padding(.leading, 18).padding(.trailing, 8)
+        .frame(height: 64)
+        .glass(in: Capsule(), tint: colors.page.opacity(0.35))
+    }
+}
+
+/// Reading settings: theme, Arabic size, reciter and repeat.
+struct ReaderSettingsSheet: View {
+    @Environment(UserStore.self) private var user
+    @Environment(RecitationPlayer.self) private var player
+
+    var body: some View {
+        @Bindable var user = user
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Reading settings").font(.system(size: 18, weight: .bold))
+                section("Theme") {
+                    HStack(spacing: 8) {
+                        ForEach(ReaderTheme.allCases) { t in Pill(label: t.rawValue, selected: user.settings.theme == t) { user.settings.theme = t } }
+                    }
+                }
+                section("Arabic text size · \(Int(user.settings.arabicSize))") {
+                    Slider(value: $user.settings.arabicSize, in: 20...40, step: 2)
+                }
+                section("Reciter") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Reciter.all) { r in Pill(label: r.name, selected: user.settings.reciterId == r.id) { user.settings.reciterId = r.id } }
+                    }
+                }
+                section("Repeat each ayah") {
+                    HStack(spacing: 8) {
+                        ForEach([1, 3, 5, 7], id: \.self) { n in Pill(label: n == 1 ? "Off" : "\(n)x", selected: player.repeatEach == n) { player.setRepeat(n) } }
+                    }
+                }
+            }
+            .padding(20)
+        }
+        .background(Palette.page)
+    }
+
+    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted)
+            content()
+        }
+    }
+}
+
+/// Page-by-page mushaf, swiped right-to-left like a printed Quran. Text flows from the
+/// bundled database; exact 15-line page layouts from QUL come in a later step.
+struct MushafView: View {
+    let startPage: Int
+    @Binding var path: NavigationPath
+    @Environment(UserStore.self) private var user
+    @Environment(RecitationPlayer.self) private var player
+    @Environment(\.quran) private var quran
+    @Environment(\.dismiss) private var dismiss
+    @State private var page: Int = 1
+    @State private var selected: Ayah?
+    @State private var showSettings = false
+
+    var body: some View {
+        let colors = ReaderColors.of(user.settings.theme)
+        let first = quran.ayahs(page: page).first
+        ZStack(alignment: .bottom) {
+            colors.background.ignoresSafeArea()
+            VStack(spacing: 0) {
+                HStack(spacing: 0) {
+                    IconButton(systemName: "chevron.left", label: "Back", tint: colors.ink) { dismiss() }
+                    VStack(spacing: 1) {
+                        Text(first.map { quran.surah($0.surah).nameEn } ?? "").font(.system(size: 16, weight: .semibold)).foregroundStyle(colors.ink)
+                        Text("Juz \(first?.juz ?? 1) · Page \(page)").font(.system(size: 12)).foregroundStyle(colors.muted)
+                    }
+                    .frame(maxWidth: .infinity)
+                    IconButton(systemName: "text.alignleft", label: "Translation view", tint: colors.ink) {
+                        if let a = selected ?? first {
+                            path.removeLast()
+                            path.append(Route.surah(a.surah, ayah: a.ayah))
+                        }
+                    }
+                    IconButton(systemName: "slider.horizontal.3", label: "Reading settings", tint: colors.ink) { showSettings = true }
+                }
+                .padding(.horizontal, 8)
+                TabView(selection: $page) {
+                    ForEach(1...QuranDatabase.pageCount, id: \.self) { p in
+                        MushafPage(page: p, colors: colors, selected: $selected).tag(p)
+                    }
+                }
+                .tabViewStyle(.page(indexDisplayMode: .never))
+                .environment(\.layoutDirection, .rightToLeft)
+            }
+            if let sel = selected {
+                ayahActions(sel, colors).padding(.horizontal, 16).padding(.bottom, 8)
+            } else if player.active {
+                PlayerBar(colors: colors).padding(.horizontal, 16).padding(.bottom, 8)
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+        .onAppear { page = startPage }
+        .onChange(of: page) { _, p in
+            selected = nil
+            if let a = quran.ayahs(page: p).first { user.setLastRead(LastRead(surah: a.surah, ayah: a.ayah, page: p)) }
+        }
+        .sheet(isPresented: $showSettings) { ReaderSettingsSheet().presentationDetents([.medium, .large]) }
+    }
+
+    private func ayahActions(_ a: Ayah, _ colors: ReaderColors) -> some View {
+        let marked = user.isBookmarked(a.surah, a.ayah)
+        return HStack(spacing: 0) {
+            Text("Ayah \(a.ref)").font(.system(size: 14, weight: .semibold)).foregroundStyle(colors.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            IconButton(systemName: "play", label: "Play from here", tint: colors.ink) {
+                let s = quran.surah(a.surah)
+                player.play(surah: s.id, from: a.ayah, ayahCount: s.ayahCount, reciter: user.reciter)
+                selected = nil
+            }
+            IconButton(systemName: marked ? "bookmark.fill" : "bookmark", label: marked ? "Remove bookmark" : "Bookmark",
+                       tint: marked ? Palette.emerald : colors.ink) { user.toggleBookmark(a.surah, a.ayah); selected = nil }
+            Button("Translation") { path.removeLast(); path.append(Route.surah(a.surah, ayah: a.ayah)) }
+                .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                .padding(.horizontal, 14).padding(.vertical, 10).background(Palette.emerald, in: Capsule())
+        }
+        .padding(.leading, 18).padding(.trailing, 8)
+        .frame(height: 64)
+        .glass(in: Capsule(), tint: colors.page.opacity(0.35))
+    }
+}
+
+private struct MushafPage: View {
+    let page: Int
+    let colors: ReaderColors
+    @Binding var selected: Ayah?
+    @Environment(UserStore.self) private var user
+    @Environment(RecitationPlayer.self) private var player
+    @Environment(\.quran) private var quran
+
+    var body: some View {
+        let ayahs = quran.ayahs(page: page)
+        let blocks = Self.split(ayahs)
+        ScrollView {
+            VStack(spacing: 14) {
+                ForEach(blocks, id: \.first!.id) { block in
+                    let first = block[0]
+                    if first.ayah == 1 {
+                        surahHeader(quran.surah(first.surah))
+                        if first.surah != 1 && first.surah != 9 {
+                            Text(bismillah).font(AppFont.quran(user.settings.arabicSize)).foregroundStyle(colors.ink)
+                        }
+                    }
+                    Text(text(for: block))
+                        .font(AppFont.quran(user.settings.arabicSize))
+                        .lineSpacing(user.settings.arabicSize * 0.75)
+                        .foregroundStyle(colors.ink)
+                        .multilineTextAlignment(.center)
+                        .environment(\.openURL, OpenURLAction { url in
+                            if let id = Int(url.lastPathComponent), let a = ayahs.first(where: { $0.id == id }) {
+                                selected = selected?.id == a.id ? nil : a
+                            }
+                            return .handled
+                        })
+                }
+                Text("\(page)").font(.system(size: 13)).foregroundStyle(colors.muted)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 18)
+            .frame(maxWidth: .infinity)
+        }
+        .background(colors.page)
+        .overlay(RoundedRectangle(cornerRadius: 3).stroke(colors.gold, lineWidth: 0.75))
+        .padding(5)
+        .overlay(RoundedRectangle(cornerRadius: 6).stroke(colors.gold, lineWidth: 1.5))
+        .padding(.horizontal, 16).padding(.top, 6).padding(.bottom, 96)
+    }
+
+    /// Each ayah is a link so a tap selects it; the selected or recited ayah is highlighted.
+    private func text(for block: [Ayah]) -> AttributedString {
+        var out = AttributedString()
+        for a in block {
+            var part = AttributedString(a.text + " \u{06DD}" + ArabicText.arabicNumber(a.ayah))
+            part.link = URL(string: "ayah://select/\(a.id)")
+            let on = selected?.id == a.id || (selected == nil && player.surah == a.surah && player.ayah == a.ayah)
+            if on { part.backgroundColor = colors.highlight }
+            out += part
+            out += AttributedString(" ")
+        }
+        out.foregroundColor = colors.ink
+        out.underlineStyle = nil
+        return out
+    }
+
+    private func surahHeader(_ s: Surah) -> some View {
+        ZStack {
+            Capsule().stroke(colors.gold, lineWidth: 1)
+            HStack {
+                Rectangle().stroke(colors.gold).frame(width: 10, height: 10).rotationEffect(.degrees(45))
+                Spacer()
+                Rectangle().stroke(colors.gold).frame(width: 10, height: 10).rotationEffect(.degrees(45))
+            }
+            .padding(.horizontal, 14)
+            Text("سُورَةُ \(s.nameAr)").font(AppFont.quran(22)).foregroundStyle(colors.ink)
+        }
+        .frame(height: 46)
+    }
+
+    static func split(_ ayahs: [Ayah]) -> [[Ayah]] {
+        var blocks: [[Ayah]] = []
+        for a in ayahs {
+            if a.ayah == 1 || blocks.isEmpty { blocks.append([a]) } else { blocks[blocks.count - 1].append(a) }
+        }
+        return blocks
+    }
+}

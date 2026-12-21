@@ -1,0 +1,179 @@
+package app.quranmajeed.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.quranmajeed.audio.PlaybackState
+import app.quranmajeed.data.ReaderTheme
+import app.quranmajeed.data.Reciter
+import app.quranmajeed.data.Settings
+import app.quranmajeed.ui.LocalApp
+import app.quranmajeed.ui.components.AppIcons
+import app.quranmajeed.ui.components.IconAction
+import app.quranmajeed.ui.components.Pill
+import app.quranmajeed.ui.components.glass
+import app.quranmajeed.ui.theme.Palette
+import app.quranmajeed.ui.theme.ReaderColors
+import dev.chrisbanes.haze.HazeState
+
+/** Floating glass player, shown while a recitation is active. */
+@Composable
+fun PlayerBar(
+    haze: HazeState,
+    state: PlaybackState,
+    colors: ReaderColors,
+    surahName: String,
+    modifier: Modifier = Modifier,
+) {
+    val player = LocalApp.current.player
+    Row(
+        modifier
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+            .fillMaxWidth()
+            .height(64.dp)
+            .glass(haze, RoundedCornerShape(32.dp), tint = colors.glass, edge = colors.glassEdge)
+            .padding(start = 18.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(state.reciter.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                state.error ?: buildString {
+                    append("$surahName · Ayah ${state.ayah}")
+                    if (state.repeatEach > 1) append(" · Repeat ${state.repeatEach}x")
+                },
+                fontSize = 12.sp, color = if (state.error != null) Color(0xFFB3261E) else colors.muted, maxLines = 1,
+            )
+        }
+        IconAction(AppIcons.Previous, "Previous ayah", player::previous, tint = colors.ink)
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Palette.Emerald)
+                .clickable(role = Role.Button, onClickLabel = if (state.playing) "Pause" else "Play", onClick = player::toggle),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (state.buffering && state.playing.not() && state.error == null) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+            } else {
+                Icon(if (state.playing) AppIcons.Pause else AppIcons.Play, null, tint = Color.White, modifier = Modifier.size(20.dp))
+            }
+        }
+        IconAction(AppIcons.Next, "Next ayah", player::next, tint = colors.ink)
+        IconAction(AppIcons.Close, "Stop", player::stop, tint = colors.muted, size = 40)
+    }
+}
+
+/** Reading settings: theme, Arabic size, reciter and repeat. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReaderSettingsSheet(settings: Settings, repeat: Int, onDismiss: () -> Unit) {
+    val app = LocalApp.current
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Palette.Page) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text("Reading settings", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Section("Theme") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReaderTheme.entries.forEach { t ->
+                        Pill(t.name, settings.theme == t, { app.user.updateSettings { it.copy(theme = t) } })
+                    }
+                }
+            }
+            Section("Arabic text size · ${settings.arabicSize.toInt()}") {
+                Slider(
+                    value = settings.arabicSize,
+                    onValueChange = { v -> app.user.updateSettings { it.copy(arabicSize = v) } },
+                    valueRange = 20f..40f,
+                    steps = 9,
+                    colors = SliderDefaults.colors(thumbColor = Palette.Emerald, activeTrackColor = Palette.Emerald),
+                )
+            }
+            Section("Reciter") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Reciter.ALL.chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { r -> Pill(r.name, settings.reciter == r, { app.user.updateSettings { it.copy(reciter = r) } }) }
+                        }
+                    }
+                }
+            }
+            Section("Repeat each ayah") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1, 3, 5, 7).forEach { n -> Pill(if (n == 1) "Off" else "${n}x", repeat == n, { app.player.setRepeat(n) }) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Section(title: String, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Palette.Muted)
+        content()
+    }
+}
+
+@Composable
+fun NoteDialog(title: String, initial: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Palette.Page,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = {
+            OutlinedTextField(
+                text, { text = it }, Modifier.fillMaxWidth().height(160.dp),
+                placeholder = { Text("Your reflection on this ayah") },
+            )
+        },
+        confirmButton = { TextButton({ onSave(text) }) { Text("Save", color = Palette.Emerald, fontWeight = FontWeight.SemiBold) } },
+        dismissButton = { TextButton(onDismiss) { Text("Cancel", color = Palette.Muted) } },
+    )
+}
+
+/** Opens the system share sheet with an ayah and its translation. */
+fun shareAyah(context: android.content.Context, surahName: String, surah: Int, ayah: Int, arabic: String, translation: String) {
+    val text = "$arabic\n\n$translation\n\n— $surahName $surah:$ayah"
+    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(android.content.Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(android.content.Intent.createChooser(send, null))
+}

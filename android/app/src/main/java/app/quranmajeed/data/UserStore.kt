@@ -1,0 +1,140 @@
+package app.quranmajeed.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteOpenHelper
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+data class Bookmark(val surah: Int, val ayah: Int, val folder: String, val createdAt: Long)
+
+data class Note(val surah: Int, val ayah: Int, val text: String, val updatedAt: Long)
+
+data class LastRead(val surah: Int, val ayah: Int, val page: Int)
+
+enum class ReaderTheme { Paper, Sepia, Night }
+
+enum class TranslationMode { English, Urdu, Both, None }
+
+data class Settings(
+    val theme: ReaderTheme = ReaderTheme.Paper,
+    val arabicSize: Float = 26f,
+    val translation: TranslationMode = TranslationMode.Both,
+    val reciter: Reciter = Reciter.ALL.first(),
+)
+
+/**
+ * The reader's own data: bookmarks, notes, last-read position and settings.
+ * Stored on the device only for now; account sync comes with the backend.
+ */
+class UserStore(context: Context) {
+
+    private val prefs = context.getSharedPreferences("user", Context.MODE_PRIVATE)
+    private val helper = object : SQLiteOpenHelper(context, "user.db", null, 1) {
+        override fun onCreate(db: SQLiteDatabase) {
+            db.execSQL(
+                "CREATE TABLE bookmark(surah INTEGER NOT NULL, ayah INTEGER NOT NULL, folder TEXT NOT NULL, " +
+                    "created_at INTEGER NOT NULL, PRIMARY KEY(surah, ayah))",
+            )
+            db.execSQL(
+                "CREATE TABLE note(surah INTEGER NOT NULL, ayah INTEGER NOT NULL, text TEXT NOT NULL, " +
+                    "updated_at INTEGER NOT NULL, PRIMARY KEY(surah, ayah))",
+            )
+        }
+
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    }
+
+    private val _bookmarks = MutableStateFlow(loadBookmarks())
+    val bookmarks: StateFlow<List<Bookmark>> = _bookmarks.asStateFlow()
+
+    private val _notes = MutableStateFlow(loadNotes())
+    val notes: StateFlow<List<Note>> = _notes.asStateFlow()
+
+    private val _lastRead = MutableStateFlow(loadLastRead())
+    val lastRead: StateFlow<LastRead?> = _lastRead.asStateFlow()
+
+    private val _settings = MutableStateFlow(loadSettings())
+    val settings: StateFlow<Settings> = _settings.asStateFlow()
+
+    fun isBookmarked(surah: Int, ayah: Int) = _bookmarks.value.any { it.surah == surah && it.ayah == ayah }
+
+    fun toggleBookmark(surah: Int, ayah: Int, folder: String = FOLDERS.first()) {
+        val db = helper.writableDatabase
+        if (isBookmarked(surah, ayah)) {
+            db.delete("bookmark", "surah = ? AND ayah = ?", arrayOf(surah.toString(), ayah.toString()))
+        } else {
+            db.insertWithOnConflict(
+                "bookmark", null,
+                ContentValues().apply {
+                    put("surah", surah); put("ayah", ayah); put("folder", folder)
+                    put("created_at", System.currentTimeMillis())
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        _bookmarks.value = loadBookmarks()
+    }
+
+    fun saveNote(surah: Int, ayah: Int, text: String) {
+        val db = helper.writableDatabase
+        if (text.isBlank()) {
+            db.delete("note", "surah = ? AND ayah = ?", arrayOf(surah.toString(), ayah.toString()))
+        } else {
+            db.insertWithOnConflict(
+                "note", null,
+                ContentValues().apply {
+                    put("surah", surah); put("ayah", ayah); put("text", text.trim())
+                    put("updated_at", System.currentTimeMillis())
+                },
+                SQLiteDatabase.CONFLICT_REPLACE,
+            )
+        }
+        _notes.value = loadNotes()
+    }
+
+    fun note(surah: Int, ayah: Int): Note? = _notes.value.firstOrNull { it.surah == surah && it.ayah == ayah }
+
+    fun setLastRead(value: LastRead) {
+        prefs.edit().putInt("last_surah", value.surah).putInt("last_ayah", value.ayah).putInt("last_page", value.page).apply()
+        _lastRead.value = value
+    }
+
+    fun updateSettings(transform: (Settings) -> Settings) {
+        val s = transform(_settings.value)
+        prefs.edit()
+            .putString("theme", s.theme.name)
+            .putFloat("arabic_size", s.arabicSize)
+            .putString("translation", s.translation.name)
+            .putString("reciter", s.reciter.id)
+            .apply()
+        _settings.value = s
+    }
+
+    private fun loadBookmarks(): List<Bookmark> =
+        helper.readableDatabase.rawQuery("SELECT surah, ayah, folder, created_at FROM bookmark ORDER BY created_at DESC", null)
+            .use { c -> buildList { while (c.moveToNext()) add(Bookmark(c.getInt(0), c.getInt(1), c.getString(2), c.getLong(3))) } }
+
+    private fun loadNotes(): List<Note> =
+        helper.readableDatabase.rawQuery("SELECT surah, ayah, text, updated_at FROM note ORDER BY updated_at DESC", null)
+            .use { c -> buildList { while (c.moveToNext()) add(Note(c.getInt(0), c.getInt(1), c.getString(2), c.getLong(3))) } }
+
+    private fun loadLastRead(): LastRead? {
+        val s = prefs.getInt("last_surah", 0)
+        return if (s == 0) null else LastRead(s, prefs.getInt("last_ayah", 1), prefs.getInt("last_page", 1))
+    }
+
+    private fun loadSettings() = Settings(
+        theme = prefs.getString("theme", null)?.let { runCatching { ReaderTheme.valueOf(it) }.getOrNull() } ?: ReaderTheme.Paper,
+        arabicSize = prefs.getFloat("arabic_size", 26f),
+        translation = prefs.getString("translation", null)?.let { runCatching { TranslationMode.valueOf(it) }.getOrNull() }
+            ?: TranslationMode.Both,
+        reciter = Reciter.byId(prefs.getString("reciter", null)),
+    )
+
+    companion object {
+        val FOLDERS = listOf("Daily", "Memorise", "Reflect")
+    }
+}
