@@ -22,6 +22,12 @@ Phase 1 is the Quran core; prayer times, qibla, tasbih, zakat and duas follow.
 
 Design canvas: https://claude.ai/artifact/My3iBavuDS5sdVrZ4aPmbW
 
+| Splash | Hub | Quran home | Translation | Mushaf |
+|---|---|---|---|---|
+| ![](docs/screenshots/01-splash.jpg) | ![](docs/screenshots/02-hub.jpg) | ![](docs/screenshots/03-quran-home.jpg) | ![](docs/screenshots/05-reader-baqarah.jpg) | ![](docs/screenshots/06-mushaf-p1.jpg) |
+
+Android screenshots are rendered by `./gradlew recordRoborazziDebug` from the real database.
+
 ## Layout
 
 ```

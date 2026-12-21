@@ -35,6 +35,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -187,7 +189,7 @@ private fun MushafPage(
                     val text = buildAnnotatedString {
                         block.forEach { a ->
                             val on = selectedId == a.id || (selectedId == null && reciting == (a.surah to a.ayah))
-                            withLink(LinkAnnotation.Clickable("ayah-${a.id}") { onSelect(a) }) {
+                            withLink(LinkAnnotation.Clickable("ayah-${a.id}", TextLinkStyles(SpanStyle(color = colors.ink, textDecoration = TextDecoration.None))) { onSelect(a) }) {
                                 withStyle(SpanStyle(background = if (on) colors.highlight else androidx.compose.ui.graphics.Color.Transparent)) {
                                     append(a.text)
                                     append(" \u06DD")

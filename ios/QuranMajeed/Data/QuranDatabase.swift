@@ -43,7 +43,7 @@ final class QuranDatabase {
             guard (1...114).contains(s), let hit = ayah(surah: s, ayah: a) else { return [] }
             return [SearchHit(ayah: hit, surahName: surah(s).nameEn)]
         }
-        let terms = ArabicText.normalize(q).split(separator: " ").map { "\"" + $0.replacingOccurrences(of: "\"", with: "") + "\"*" }
+        let terms = ArabicText.normalize(q).split(separator: " ").map { "\"" + $0.replacingOccurrences(of: "\"", with: "") + "*\"" }
         guard !terms.isEmpty else { return [] }
         let sql = Self.ayahSelect.replacingOccurrences(of: "FROM ayah a", with: "FROM ayah_fts f JOIN ayah a ON a.id = f.rowid")
             + " WHERE ayah_fts MATCH ? ORDER BY a.id LIMIT \(limit)"

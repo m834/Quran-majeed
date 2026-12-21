@@ -113,7 +113,7 @@ class QuranRepository(private val context: Context) {
         }
         val terms = ArabicText.normalize(query).split(' ').filter { it.isNotBlank() }
         if (terms.isEmpty()) return@withContext emptyList()
-        val match = terms.joinToString(" ") { "\"" + it.replace("\"", "") + "\"*" }
+        val match = terms.joinToString(" ") { "\"" + it.replace("\"", "") + "*\"" }
         db.rawQuery(
             """
             SELECT a.id, a.surah, a.ayah, a.juz, a.page, a.text, en.text, ur.text

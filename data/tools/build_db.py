@@ -64,8 +64,9 @@ def main() -> None:
         CREATE TABLE translation(
           lang TEXT NOT NULL, surah INTEGER NOT NULL, ayah INTEGER NOT NULL, text TEXT NOT NULL,
           PRIMARY KEY(lang, surah, ayah)) WITHOUT ROWID;
-        CREATE VIRTUAL TABLE ayah_fts USING fts5(
-          plain, en, ur, content='', tokenize='unicode61 remove_diacritics 2');
+        -- FTS4, not FTS5: Android's built-in SQLite has FTS3/4 on every version, FTS5 is not guaranteed.
+        CREATE VIRTUAL TABLE ayah_fts USING fts4(
+          plain, en, ur, content="", tokenize=unicode61 "remove_diacritics=1");
         CREATE TABLE info(key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
     ''')
 

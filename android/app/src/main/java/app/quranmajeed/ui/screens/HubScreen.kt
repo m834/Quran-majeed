@@ -73,6 +73,20 @@ fun SplashScreen(onDone: () -> Unit) {
                 rubElHizb(c, size.width * 0.6f, Color(0xFFE2C77E), 1.6.dp.toPx(), ring = false)
                 drawCircle(Color(0xFFE2C77E).copy(alpha = 0.35f), size.width * 0.48f, c, style = Stroke(1.6.dp.toPx()))
                 drawCircle(Color(0xFFE2C77E).copy(alpha = 0.6f), size.width * 0.21f, c, style = Stroke(1.6.dp.toPx()))
+                // Open book in the centre (same drawing as the launcher icon).
+                val u = size.width / 168f
+                val book = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(60 * u, 98 * u)
+                    cubicTo(68 * u, 92 * u, 76 * u, 91 * u, 84 * u, 95 * u)
+                    cubicTo(92 * u, 91 * u, 100 * u, 92 * u, 108 * u, 98 * u)
+                    lineTo(108 * u, 70 * u)
+                    cubicTo(100 * u, 64 * u, 92 * u, 63 * u, 84 * u, 67 * u)
+                    cubicTo(76 * u, 63 * u, 68 * u, 64 * u, 60 * u, 70 * u)
+                    close()
+                    moveTo(84 * u, 67 * u)
+                    lineTo(84 * u, 98 * u)
+                }
+                drawPath(book, Color.White, style = Stroke(2.dp.toPx(), join = androidx.compose.ui.graphics.StrokeJoin.Round))
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("القرآن المجيد", fontFamily = LocalAppFonts.current.quran, fontSize = 40.sp, color = Palette.Cream)
