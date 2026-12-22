@@ -124,7 +124,7 @@ private val targets = listOf(
 
 /** Hifz home: today's sabaq, sabqi and manzil, overall progress, and the plan. */
 @Composable
-fun HifzScreen(onBack: () -> Unit, onPractise: (Passage) -> Unit) {
+fun HifzScreen(onBack: () -> Unit, onPractise: (Passage) -> Unit, onTest: () -> Unit = {}) {
     val app = LocalApp.current
     val h by app.hifz.state.collectAsState()
     val surahs by produceState(emptyList<Surah>()) { value = app.quran.surahs() }
@@ -143,6 +143,7 @@ fun HifzScreen(onBack: () -> Unit, onPractise: (Passage) -> Unit) {
                     h.plan?.let { Text("${it.name} · ${it.perDay} new ayahs a day", fontSize = 13.sp, color = Palette.Muted) }
                 }
             }
+            TestCard(onTest)
             if (h.plan == null) PlanSetup(surahs, hasMemorised = h.memorised > 0) { t, perDay ->
                 scope.launch {
                     val first = app.quran.ayah(t.firstSurah, 1)!!.id
@@ -182,6 +183,26 @@ fun HifzScreen(onBack: () -> Unit, onPractise: (Passage) -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TestCard(onTest: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier.fillMaxWidth().clip(shape).background(Palette.Page).border(1.dp, Palette.Line, shape)
+            .clickable(role = Role.Button, onClick = onTest).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color(0xFFF3E7C9)), contentAlignment = Alignment.Center) {
+            Icon(AppIcons.Check, null, tint = Color(0xFF7A5A14), modifier = Modifier.size(22.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text("Test yourself", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            Text("10 questions: continue the ayah, what comes next, order, which surah", fontSize = 12.sp, color = Palette.Muted)
+        }
+        Icon(AppIcons.Arrow, null, tint = Palette.Emerald, modifier = Modifier.size(18.dp))
     }
 }
 

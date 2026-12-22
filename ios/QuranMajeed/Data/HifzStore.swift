@@ -175,6 +175,8 @@ final class HifzStore {
         return ayahs.keys.filter { (plan.firstAyahId...plan.lastAyahId).contains($0) }.count
     }
 
+    var memorisedKeys: [Int] { ayahs.keys.sorted() }
+
     var total: Int { plan.map { $0.lastAyahId - $0.firstAyahId + 1 } ?? ayahs.count }
 
     private func save() {
@@ -184,4 +186,8 @@ final class HifzStore {
             try? data.write(to: url, options: .atomic)
         }
     }
+}
+
+extension HifzStore {
+    var memorisedIds: [Int] { memorisedKeys }
 }

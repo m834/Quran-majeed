@@ -1,6 +1,9 @@
 package app.quranmajeed
 
 import app.quranmajeed.data.DayStats
+import app.quranmajeed.data.Question
+import app.quranmajeed.data.QuizMaker
+import app.quranmajeed.ui.screens.QuizScreen
 import app.quranmajeed.data.Grade
 import app.quranmajeed.data.HifzPart
 import app.quranmajeed.data.HifzStore
@@ -333,6 +336,29 @@ class ScreensScreenshotTest {
     @Test fun hifzSession() {
         runBlocking { seedHifz() }
         shot("33-hifz-session") { HifzSessionScreen(HifzPart.Sabaq, 111, 1, 5, onDone = {}, startHidden = 1) }
+    }
+
+    @Test fun quizMaker() = runBlocking {
+        val bySurah = (110..114).associateWith { app.quran.ayahsOfSurah(it) }
+        val qs = QuizMaker.make(bySurah.values.flatten(), bySurah, 12, kotlin.random.Random(7))
+        assertEquals(12, qs.size)
+        assertEquals(4, qs.map { it::class }.distinct().size)
+        qs.filterIsInstance<Question.WhatNext>().forEach { q ->
+            assertTrue(q.answer in q.options)
+            assertEquals(q.ayah.ayah + 1, q.answer.ayah)
+        }
+        qs.filterIsInstance<Question.Order>().forEach { assertTrue(it.shuffled != it.correct) }
+        qs.filterIsInstance<Question.WhichSurah>().forEach { assertTrue(it.answer in it.options); assertEquals(4, it.options.distinct().size) }
+    }
+
+    @Test fun quizNext() {
+        runBlocking { seedHifz() }
+        shot("34-test-next") { QuizScreen(onBack = {}, seed = 3, startAt = 1) }
+    }
+
+    @Test fun quizOrder() {
+        runBlocking { seedHifz() }
+        shot("35-test-order") { QuizScreen(onBack = {}, seed = 3, startAt = 2) }
     }
 
     @Test fun streaks() {

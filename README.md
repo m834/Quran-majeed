@@ -16,6 +16,12 @@ Phase 1 is the Quran core; prayer times, qibla, tasbih, zakat and duas follow.
 | Recitation: 4 reciters, follows along, repeat each ayah 1/3/5/7x | yes | yes |
 | Bookmarks (folders), notes, last-read position | yes | yes |
 | Search: Arabic without vowel marks, English, Urdu, or `2:255` | yes | yes |
+| Indo-Pak mushaf pages with 13, 15 or 16 lines; Book (swipe) or Scroll (top to bottom) reading | yes | yes (not yet run on a device) |
+| Auto-scroll in the reader, auto page turn in the mushaf, speed 1 to 10 | yes | yes (not yet run on a device) |
+| Reading tracking: daily goal (minutes, pages or ayahs), streaks, 17-week calendar, khatm plan | yes | yes (not yet run on a device) |
+| Local reminders: daily reading, keep my streak, Friday Al-Kahf | yes | yes (not yet run on a device) |
+| Hifz: daily sabaq, sabqi and manzil with spaced revision; loop listening; hide and first-letter recall | yes | yes (not yet run on a device) |
+| Hifz self-tests: continue the ayah, what comes next, put in order, which surah | yes | yes (not yet run on a device) |
 | Six app colours (emerald, royal blue, maroon, teal, amethyst, charcoal) | yes | yes |
 | Reading backgrounds: paper, sepia, mint, night, midnight; Arabic text size | yes | yes |
 | Floating glass tab bar, Rub el Hizb pattern, emerald and gold look | yes | yes |
@@ -31,6 +37,10 @@ Design canvas: https://claude.ai/artifact/My3iBavuDS5sdVrZ4aPmbW
 | Indo-Pak | Mushaf (exact page) | Mushaf Tajweed | Tajweed, night |
 |---|---|---|---|
 | ![](docs/screenshots/09-reader-indopak-kursi.jpg) | ![](docs/screenshots/10-mushaf-exact-p3.jpg) | ![](docs/screenshots/13-mushaf-tajweed-p3.jpg) | ![](docs/screenshots/14-mushaf-tajweed-p50-night.jpg) |
+
+| Indo-Pak 13 lines | Scroll mode | Progress | Hifz | Practise | Self-test |
+|---|---|---|---|---|---|
+| ![](docs/screenshots/23-indopak-13-lines.jpg) | ![](docs/screenshots/27-indopak-scroll-mode.jpg) | ![](docs/screenshots/30-progress.jpg) | ![](docs/screenshots/32-hifz.jpg) | ![](docs/screenshots/33-hifz-session.jpg) | ![](docs/screenshots/34-test-next.jpg) |
 
 Android screenshots are rendered by `./gradlew recordRoborazziDebug` from the real database.
 

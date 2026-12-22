@@ -47,6 +47,7 @@ enum Route: Hashable {
     case mushaf(page: Int)
     case progress
     case hifz
+    case hifzTest
     case hifzSession(HifzPart, surah: Int, from: Int, to: Int)
 }
 
@@ -69,6 +70,7 @@ struct RootView: View {
                         case let .mushaf(p): MushafView(startPage: p, path: $path)
                         case .progress: ProgressScreen(path: $path)
                         case .hifz: HifzView(path: $path)
+                        case .hifzTest: QuizView()
                         case let .hifzSession(part, s, f, t): HifzSessionView(part: part, surah: s, fromAyah: f, toAyah: t)
                         }
                     }

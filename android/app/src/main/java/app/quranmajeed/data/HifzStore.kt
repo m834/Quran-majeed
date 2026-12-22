@@ -242,6 +242,11 @@ class HifzStore(context: Context, private val quran: QuranRepository, private va
         )
     }
 
+    fun memorisedIds(): List<Int> =
+        helper.readableDatabase.rawQuery("SELECT ayah_id FROM hifz_ayah ORDER BY ayah_id", null).use { c ->
+            buildList { while (c.moveToNext()) add(c.getInt(0)) }
+        }
+
     companion object {
         /** Next gap in days after a review. */
         fun nextInterval(current: Int, grade: Grade): Int = when (grade) {

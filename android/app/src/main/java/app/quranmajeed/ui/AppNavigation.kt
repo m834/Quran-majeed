@@ -1,5 +1,6 @@
 package app.quranmajeed.ui
 
+import app.quranmajeed.ui.screens.QuizScreen
 import app.quranmajeed.data.HifzPart
 import app.quranmajeed.data.Passage
 import app.quranmajeed.ui.screens.HifzScreen
@@ -35,6 +36,7 @@ private object Routes {
     const val MUSHAF = "mushaf/{page}"
     const val PROGRESS = "progress"
     const val HIFZ = "hifz"
+    const val QUIZ = "hifz/test"
     const val HIFZ_SESSION = "hifz/{part}/{surah}/{from}/{to}"
     fun hifzSession(p: Passage) = "hifz/${p.part.name}/${p.surah}/${p.fromAyah}/${p.toAyah}"
     fun read(surah: Int, ayah: Int) = "read/$surah/$ayah"
@@ -75,8 +77,12 @@ fun AppNavigation(app: QuranApp, openRequest: String? = null, onOpenHandled: () 
                 )
             }
             composable(Routes.HIFZ) {
-                HifzScreen(onBack = { nav.popBackStack() }, onPractise = { p -> nav.navigate(Routes.hifzSession(p)) })
+                HifzScreen(
+                    onBack = { nav.popBackStack() }, onPractise = { p -> nav.navigate(Routes.hifzSession(p)) },
+                    onTest = { nav.navigate(Routes.QUIZ) },
+                )
             }
+            composable(Routes.QUIZ) { QuizScreen(onBack = { nav.popBackStack() }) }
             composable(
                 Routes.HIFZ_SESSION,
                 listOf(

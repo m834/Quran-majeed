@@ -83,6 +83,24 @@ struct HifzView: View {
                             }
                         }
                     }
+                    Button { path.append(Route.hifzTest) } label: {
+                        HStack(spacing: 14) {
+                            Image(systemName: "checkmark").font(.system(size: 18, weight: .bold)).foregroundStyle(Color(hex: 0x7A5A14))
+                                .frame(width: 44, height: 44).background(Color(hex: 0xF3E7C9), in: RoundedRectangle(cornerRadius: 14))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Test yourself").font(.system(size: 15, weight: .semibold))
+                                Text("10 questions: continue the ayah, what comes next, order, which surah")
+                                    .font(.system(size: 12)).foregroundStyle(Palette.muted)
+                            }
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.right").foregroundStyle(Palette.emerald)
+                        }
+                        .foregroundStyle(Palette.ink)
+                        .padding(16)
+                        .background(Palette.page, in: RoundedRectangle(cornerRadius: 22))
+                        .overlay(RoundedRectangle(cornerRadius: 22).stroke(Palette.line))
+                    }
+                    .buttonStyle(.plain)
                     if hifz.plan == nil { setup } else { progressCard }
                     if hifz.plan != nil || !hifz.sabqi.isEmpty || !hifz.manzil.isEmpty {
                         if let s = hifz.sabaq(quran) {
