@@ -41,6 +41,10 @@ import app.quranmajeed.data.Ayah
 import app.quranmajeed.data.MushafGlyph
 import app.quranmajeed.data.MushafLineKind
 import app.quranmajeed.data.MushafPageLayout
+import app.quranmajeed.data.IpPageLayout
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.sp
 import app.quranmajeed.data.QuranScript
 import app.quranmajeed.ui.theme.AppFonts
 import app.quranmajeed.ui.theme.ReaderColors
@@ -199,6 +203,76 @@ fun PageFontStatus(failed: Boolean, colors: ReaderColors, onRetry: () -> Unit, m
             ) { Text("Try again", color = Color.White) }
         } else {
             androidx.compose.material3.CircularProgressIndicator(Modifier.size(28.dp), color = colors.gold, strokeWidth = 2.dp)
+        }
+    }
+}
+
+/**
+ * A page of the Indo-Pak mushaf with 13, 15 or 16 lines, drawn in the DigitalKhatt Indo-Pak font.
+ * Line breaks follow the printed page; each line is justified by spreading its words.
+ */
+@Composable
+fun IndoPakPageView(
+    layout: IpPageLayout,
+    fonts: AppFonts,
+    colors: ReaderColors,
+    surahNameAr: (Int) -> String,
+    selectedAyahId: Int?,
+    recitingAyahId: Int?,
+    onTap: (ayahId: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val measurer = rememberTextMeasurer(64)
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val density = LocalDensity.current
+        val lineH = maxHeight / layout.lines
+        // Widest line at a reference size decides the page's font size, so every line fits.
+        val refSp = 20.sp
+        val widest = remember(layout, fonts) {
+            layout.rows.filter { it.kind == MushafLineKind.Text && it.words.isNotEmpty() }.maxOfOrNull { row ->
+                measurer.measure(
+                    row.words.joinToString(" ") { it.text },
+                    TextStyle(fontFamily = fonts.indopak, fontSize = refSp), softWrap = false, maxLines = 1,
+                ).size.width.toFloat()
+            } ?: 1f
+        }
+        val (fontSize, em, lineW) = with(density) {
+            val refPx = refSp.toPx()
+            val byWidth = refPx * maxWidth.toPx() / widest * 0.97f
+            val byHeight = lineH.toPx() / 1.85f
+            val emPx = minOf(byWidth, byHeight)
+            Triple(emPx.toSp(), emPx.toDp(), minOf(maxWidth, (widest / refPx * emPx / 0.97f).toDp()))
+        }
+        Column(Modifier.width(lineW).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+            layout.rows.forEach { row ->
+                Box(Modifier.fillMaxWidth().height(lineH), contentAlignment = Alignment.Center) {
+                    when (row.kind) {
+                        MushafLineKind.SurahHeader -> SurahFrame(surahNameAr(row.surah), fonts.quran, em * 0.95f, colors)
+                        MushafLineKind.Basmala -> Text(
+                            BISMILLAH_INDOPAK, Modifier.wrapContentHeight(unbounded = true),
+                            fontFamily = fonts.indopak, fontSize = fontSize, color = colors.ink, softWrap = false,
+                        )
+                        MushafLineKind.Text -> Row(
+                            Modifier.fillMaxWidth().fillMaxHeight(),
+                            horizontalArrangement = if (row.centered) Arrangement.spacedBy(em * 0.3f, Alignment.CenterHorizontally) else Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            row.words.forEach { w ->
+                                val on = w.ayahId == selectedAyahId || (selectedAyahId == null && w.ayahId == recitingAyahId)
+                                Text(
+                                    w.text,
+                                    Modifier
+                                        .fillMaxHeight()
+                                        .background(if (on) colors.highlight else Color.Transparent, RoundedCornerShape(4.dp))
+                                        .clickable(remember { MutableInteractionSource() }, indication = null) { onTap(w.ayahId) }
+                                        .wrapContentHeight(unbounded = true),
+                                    fontFamily = fonts.indopak, fontSize = fontSize, color = colors.ink, softWrap = false, maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 import CoreText
 import SwiftUI
+import UIKit
 
 let bismillahUthmani = "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ"
 let bismillahIndoPak = "بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ"
@@ -82,6 +83,60 @@ struct QcfPageView: View {
             .frame(width: geo.size.width, height: geo.size.height)
             .environment(\.layoutDirection, .rightToLeft)
         }
+    }
+}
+
+/// A 13, 15 or 16 line Indo-Pak mushaf page in DigitalKhatt, each line justified edge to edge like the printed page.
+struct IndoPakPageView: View {
+    let layout: IpPageLayout
+    let colors: ReaderColors
+    let selectedAyahId: Int?
+    let recitingAyahId: Int?
+    let onTap: (Int) -> Void
+    @Environment(\.quran) private var quran
+
+    var body: some View {
+        GeometryReader { geo in
+            let lineH = geo.size.height / CGFloat(max(layout.lines, 1))
+            let widest = layout.rows.filter { $0.kind == .text && !$0.centered }
+                .map { Self.width(of: $0.words.map(\.text).joined(separator: " ")) }.max() ?? Self.width(of: bismillahIndoPak)
+            let em = min(20 * geo.size.width / max(widest, 1) * 0.97, lineH / 1.85)
+            VStack(spacing: 0) {
+                ForEach(layout.rows) { row in
+                    Group {
+                        switch row.kind {
+                        case .surahHeader:
+                            SurahFrame(nameAr: quran.surah(row.surah).nameAr, size: em * 0.95, colors: colors)
+                                .frame(height: lineH * 0.86)
+                        case .basmala:
+                            Text(bismillahIndoPak).font(AppFont.indopak(em)).foregroundStyle(colors.ink).fixedSize()
+                        case .text:
+                            HStack(spacing: row.centered ? em * 0.3 : 0) {
+                                ForEach(Array(row.words.enumerated()), id: \.element.id) { i, w in
+                                    if i > 0 && !row.centered { Spacer(minLength: 0) }
+                                    let on = w.ayahId == selectedAyahId || (selectedAyahId == nil && w.ayahId == recitingAyahId)
+                                    Text(w.text).font(AppFont.indopak(em)).foregroundStyle(colors.ink)
+                                        .fixedSize()
+                                        .frame(maxHeight: .infinity)
+                                        .background(on ? colors.highlight : .clear, in: RoundedRectangle(cornerRadius: 4))
+                                        .contentShape(Rectangle())
+                                        .onTapGesture { onTap(w.ayahId) }
+                                }
+                            }
+                            .frame(maxWidth: row.centered ? nil : .infinity)
+                        }
+                    }
+                    .frame(width: geo.size.width, height: lineH)
+                }
+            }
+            .environment(\.layoutDirection, .rightToLeft)
+        }
+    }
+
+    /// Width of a line set at 20 pt, to size the page's text so the longest line just fits.
+    private static func width(of text: String) -> CGFloat {
+        let font = UIFont(name: "DigitalKhattIndoPakRegular", size: 20) ?? .systemFont(ofSize: 20)
+        return (text as NSString).size(withAttributes: [.font: font]).width
     }
 }
 

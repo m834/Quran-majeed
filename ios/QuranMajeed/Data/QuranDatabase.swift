@@ -33,6 +33,8 @@ final class QuranDatabase {
 
     func ayahs(page: Int) -> [Ayah] { ayahs(where: "a.page = ?", [page]) }
 
+    func ayah(id: Int) -> Ayah? { ayahs(where: "a.id = ?", [id]).first }
+
     func ayah(surah: Int, ayah: Int) -> Ayah? { ayahs(where: "a.surah = ? AND a.ayah = ?", [surah, ayah]).first }
 
     /// Full-text search over Arabic (marks ignored), English and Urdu, plus "2:255" style references.
@@ -61,6 +63,42 @@ final class QuranDatabase {
             MushafLine(line: s.int(0), kind: MushafLineKind(rawValue: s.int(1)) ?? .text, surah: s.int(2), glyphs: glyphs[s.int(0)] ?? [])
         }
         return MushafPageLayout(page: page, lines: lines)
+    }
+
+    /// Pages of an Indo-Pak layout (13: 847, 15: 610, 16: 548), or of the Madani mushaf for 0.
+    func pageCount(lines: Int) -> Int {
+        lines == 0 ? Self.pageCount : (query("SELECT MAX(page) FROM ip_line WHERE lines = ?", [lines]) { $0.int(0) }.first ?? 1)
+    }
+
+    /// The page of a layout (0 = Madani) on which an ayah starts.
+    func page(lines: Int, ayahId: Int) -> Int {
+        let sql = lines == 0 ? "SELECT page FROM ayah WHERE id = ?"
+            : "SELECT MIN(page) FROM ip_line WHERE lines = \(lines) AND first_word > 0 AND last_word >= (SELECT MIN(id) FROM ip_word WHERE ayah_id = ?)"
+        return max(1, query(sql, [ayahId]) { $0.int(0) }.first ?? 1)
+    }
+
+    /// The first ayah that starts on a page of a layout (0 = Madani).
+    func firstAyah(lines: Int, page: Int) -> Ayah? {
+        if lines == 0 { return ayahs(page: page).first }
+        let id = query("""
+            SELECT w.ayah_id FROM ip_line l JOIN ip_word w ON w.id = l.first_word
+            WHERE l.lines = ? AND l.page = ? AND l.first_word > 0 ORDER BY l.line LIMIT 1
+            """, [lines, page]) { $0.int(0) }.first
+        return id.flatMap { ayah(id: $0) }
+    }
+
+    func indoPakPage(lines: Int, page: Int) -> IpPageLayout {
+        let rows = query("SELECT line, kind, centered, surah, first_word, last_word FROM ip_line WHERE lines = ? AND page = ? ORDER BY line",
+                         [lines, page]) { s in (s.int(0), s.int(1), s.int(2), s.int(3), s.int(4), s.int(5)) }
+        let first = rows.filter { $0.4 > 0 }.map { $0.4 }.min() ?? 0
+        let last = rows.map { $0.5 }.max() ?? 0
+        var words: [Int: IpWord] = [:]
+        for w in query("SELECT id, ayah_id, text FROM ip_word WHERE id BETWEEN ? AND ?", [first, last], row: { s in
+            IpWord(id: s.int(0), text: s.text(2), ayahId: s.int(1)) }) { words[w.id] = w }
+        return IpPageLayout(lines: lines, page: page, rows: rows.map { r in
+            IpLine(line: r.0, kind: MushafLineKind(rawValue: r.1) ?? .text, centered: r.2 == 1, surah: r.3,
+                   words: r.4 > 0 ? (r.4...r.5).compactMap { words[$0] } : [])
+        })
     }
 
     /// The page glyphs of each ayah of a surah, keyed by ayah id: (page, glyph) in reading order.

@@ -87,6 +87,21 @@ fun SurahReaderScreen(surahId: Int, startAyah: Int, onBack: () -> Unit, onOpenMu
     val list = rememberLazyListState()
     var showSettings by remember { mutableStateOf(false) }
     var noteFor by remember { mutableStateOf<Ayah?>(null) }
+    var autoScroll by remember { mutableStateOf(false) }
+    // Auto-scroll: a steady glide, 14 to 68 dp a second; stops at the end of the surah.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    LaunchedEffect(autoScroll, settings.scrollSpeed) {
+        if (!autoScroll) return@LaunchedEffect
+        val pxPerSecond = with(density) { (8 + settings.scrollSpeed * 6).dp.toPx() }
+        var last = 0L
+        while (true) {
+            androidx.compose.runtime.withFrameNanos { now ->
+                if (last != 0L) list.dispatchRawDelta(pxPerSecond * (now - last) / 1_000_000_000f)
+                last = now
+            }
+            if (!list.canScrollForward) { autoScroll = false; break }
+        }
+    }
     val header = if (surahId == 1 || surahId == 9) 0 else 1 // bismillah row
 
     // Open at the requested ayah.
@@ -117,6 +132,8 @@ fun SurahReaderScreen(surahId: Int, startAyah: Int, onBack: () -> Unit, onOpenMu
                         surah?.let { Text("${it.meaningEn} · ${it.ayahCount} ayahs", fontSize = 12.sp, color = colors.muted) }
                     }
                     IconAction(AppIcons.Book, "Mushaf view", { onOpenMushaf(ayahs.getOrNull(list.firstVisibleItemIndex - header)?.page ?: surah?.firstPage ?: 1) }, tint = colors.ink)
+                    IconAction(AppIcons.AutoScroll, if (autoScroll) "Stop auto-scroll" else "Auto-scroll", { autoScroll = !autoScroll },
+                        tint = if (autoScroll) Palette.Emerald else colors.ink)
                     IconAction(AppIcons.Settings, "Reading settings", { showSettings = true }, tint = colors.ink)
                 }
                 Row(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -152,7 +169,14 @@ fun SurahReaderScreen(surahId: Int, startAyah: Int, onBack: () -> Unit, onOpenMu
                 }
             }
         }
-        if (playback.active) {
+        if (autoScroll) {
+            AutoScrollBar(
+                haze, colors, settings.scrollSpeed, "Auto-scroll",
+                onSpeed = { v -> app.user.updateSettings { it.copy(scrollSpeed = v) } },
+                onStop = { autoScroll = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        } else if (playback.active) {
             PlayerBar(haze, playback, colors, surah?.nameEn ?: "", Modifier.align(Alignment.BottomCenter))
         }
     }

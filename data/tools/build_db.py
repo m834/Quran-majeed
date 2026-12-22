@@ -7,6 +7,9 @@ Inputs:
   --hafs        KFGQPC Uthmanic Hafs text (risan/quran-json data/quranpedia/qpc-hafs.json)
   --indopak     Indo-Pak text (risan/quran-json data/digitalkhatt/quran.json, MIT)
   --layout      folder of page-001.json .. page-604.json (Madani 15-line layout, QPC V2 glyphs)
+  --ip-words    QUL digital-khatt-indopak.db: Indo-Pak words by QUL word id
+  --ip15 --ip16 QUL Indo-Pak layout databases (15 lines Qudratullah, 16 lines Taj Company)
+  --ip13        folder of the Open 13-line Mushaf page files (data/taj13, CC BY 4.0)
   --out         output SQLite file
 
 Tables:
@@ -17,6 +20,8 @@ Tables:
   translation(lang, surah, ayah, text)
   mushaf_line(page, line, kind, surah)   kind 0 text, 1 surah header, 2 basmala
   mushaf_word(page, line, col, ayah_id, glyph)   one QPC V2 / V4 glyph per row, in reading order
+  ip_word(id, ayah_id, text)   Indo-Pak (DigitalKhatt) words by QUL word id
+  ip_line(lines, page, line, kind, centered, surah, first_word, last_word)   13/15/16-line Indo-Pak pages
   ayah_fts   FTS4 over plain Arabic + English + Urdu, for search
 """
 import argparse
@@ -125,6 +130,50 @@ def load_layout(db, folder):
     print('layout glyphs', words, 'page mismatches vs quran-meta', mismatch)
 
 
+def load_indopak_layouts(db, words_db, qul_layouts, taj13):
+    """Indo-Pak pages of 13, 15 and 16 lines. Words are QUL word ids into ip_word."""
+    db.executescript('''
+        CREATE TABLE ip_word(id INTEGER PRIMARY KEY, ayah_id INTEGER NOT NULL, text TEXT NOT NULL);
+        CREATE TABLE ip_line(
+          lines INTEGER NOT NULL, page INTEGER NOT NULL, line INTEGER NOT NULL, kind INTEGER NOT NULL,
+          centered INTEGER NOT NULL, surah INTEGER NOT NULL, first_word INTEGER NOT NULL, last_word INTEGER NOT NULL,
+          PRIMARY KEY(lines, page, line)) WITHOUT ROWID;
+    ''')
+    src = sqlite3.connect(words_db)
+    ids = {}
+    for wid, loc, s, v, text in src.execute('SELECT id, location, surah, ayah, text FROM words ORDER BY id'):
+        aid = db.execute('SELECT id FROM ayah WHERE surah=? AND ayah=?', (s, v)).fetchone()[0]
+        # U+202E (right-to-left override) wraps an inline ayah number in Al-Fatiha; the font draws it without.
+        db.execute('INSERT INTO ip_word VALUES(?,?,?)', (wid, aid, text.replace('\u202e', '')))
+        ids[loc] = wid
+    assert len(ids) == 83668, len(ids)
+    kinds = {'ayah': 0, 'surah_name': 1, 'basmallah': 2}
+    for lines, path in qul_layouts.items():
+        lay = sqlite3.connect(path)
+        for page, line, typ, centered, first, last, surah in lay.execute('SELECT * FROM pages'):
+            db.execute('INSERT INTO ip_line VALUES(?,?,?,?,?,?,?,?)', (
+                lines, page, line, kinds[typ], int(centered or 0), int(surah or 0), int(first or 0), int(last or 0)))
+    for f in sorted(os.listdir(taj13)):
+        with open(os.path.join(taj13, f), encoding='utf-8') as fh:
+            data = json.load(fh)
+        for l in data['lines']:
+            wids = [ids[w['loc']] for w in l['words']]
+            db.execute('INSERT INTO ip_line VALUES(?,?,?,?,?,?,?,?)', (
+                13, data['page'], l['line'], kinds[l['type']], int(l['centered']), int(l['surah'] or 0),
+                min(wids) if wids else 0, max(wids) if wids else 0))
+    # Header and basmala lines take the surah of the next word, which can be on the next page.
+    db.execute("""UPDATE ip_line SET surah = (SELECT w.ayah_id FROM ip_line n JOIN ip_word w ON w.id = n.first_word
+                  WHERE n.lines = ip_line.lines AND n.first_word > 0 AND n.page * 100 + n.line > ip_line.page * 100 + ip_line.line
+                  ORDER BY n.page, n.line LIMIT 1) WHERE kind IN (1, 2)""")
+    db.execute('UPDATE ip_line SET surah = (SELECT surah FROM ayah WHERE id = ip_line.surah) WHERE kind IN (1, 2)')
+    for lines in (13, 15, 16):
+        pages, words = db.execute('SELECT MAX(page), SUM(CASE WHEN first_word > 0 THEN last_word - first_word + 1 END) '
+                                  'FROM ip_line WHERE lines = ?', (lines,)).fetchone()
+        heads = db.execute('SELECT COUNT(DISTINCT surah) FROM ip_line WHERE lines = ? AND kind = 1', (lines,)).fetchone()[0]
+        print(f'indo-pak {lines} lines: {pages} pages, {words} words, {heads} surah headers')
+        assert heads == 114
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('--quran-json', required=True)
@@ -132,6 +181,10 @@ def main() -> None:
     p.add_argument('--hafs', required=True)
     p.add_argument('--indopak', required=True)
     p.add_argument('--layout', required=True)
+    p.add_argument('--ip-words', required=True)
+    p.add_argument('--ip15', required=True)
+    p.add_argument('--ip16', required=True)
+    p.add_argument('--ip13', required=True)
     p.add_argument('--out', required=True)
     a = p.parse_args()
 
@@ -198,6 +251,7 @@ def main() -> None:
             total += 1
     assert total == 6236, total
     load_layout(db, a.layout)
+    load_indopak_layouts(db, a.ip_words, {15: a.ip15, 16: a.ip16}, a.ip13)
 
     db.executemany('INSERT INTO info VALUES(?,?)', [
         ('schema', '1'),

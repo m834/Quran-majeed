@@ -38,6 +38,10 @@ data class Settings(
     val arabicSize: Float = 26f,
     val script: QuranScript = QuranScript.Uthmani,
     val accent: AppAccent = AppAccent.Emerald,
+    /** Indo-Pak mushaf pages: 13, 15 or 16 lines, or 0 for flowing text. */
+    val indopakLines: Int = 15,
+    /** Auto-scroll speed, 1 (slow) to 10 (fast). */
+    val scrollSpeed: Int = 3,
     val translation: TranslationMode = TranslationMode.Both,
     val reciter: Reciter = Reciter.ALL.first(),
 )
@@ -126,6 +130,8 @@ class UserStore(context: Context) {
             .putFloat("arabic_size", s.arabicSize)
             .putString("script", s.script.name)
             .putString("accent", s.accent.name)
+            .putInt("indopak_lines", s.indopakLines)
+            .putInt("scroll_speed", s.scrollSpeed)
             .putString("translation", s.translation.name)
             .putString("reciter", s.reciter.id)
             .apply()
@@ -148,6 +154,8 @@ class UserStore(context: Context) {
     private fun loadSettings() = Settings(
         theme = prefs.getString("theme", null)?.let { runCatching { ReaderTheme.valueOf(it) }.getOrNull() } ?: ReaderTheme.Paper,
         arabicSize = prefs.getFloat("arabic_size", 26f),
+        indopakLines = prefs.getInt("indopak_lines", 15),
+        scrollSpeed = prefs.getInt("scroll_speed", 3),
         accent = prefs.getString("accent", null)?.let { runCatching { AppAccent.valueOf(it) }.getOrNull() } ?: AppAccent.Emerald,
         script = prefs.getString("script", null)?.let { runCatching { QuranScript.valueOf(it) }.getOrNull() } ?: QuranScript.Uthmani,
         translation = prefs.getString("translation", null)?.let { runCatching { TranslationMode.valueOf(it) }.getOrNull() }

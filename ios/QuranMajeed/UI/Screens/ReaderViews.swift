@@ -16,6 +16,7 @@ struct SurahReaderView: View {
     @State private var showSettings = false
     @State private var noteFor: Ayah?
     @State private var noteText = ""
+    @State private var autoScroll = false
 
     var body: some View {
         let surah = quran.surah(surahId)
@@ -48,9 +49,24 @@ struct SurahReaderView: View {
                     .onChange(of: player.ayah) { _, new in
                         if player.surah == surahId, new > 0 { withAnimation { proxy.scrollTo(new, anchor: .center) } }
                     }
+                    .task(id: "\(autoScroll)-\(user.settings.scrollSpeed)") {
+                        // Auto-scroll: glide from ayah to ayah, giving each one time in step with its length.
+                        guard autoScroll else { return }
+                        var next = (visibleAyah ?? 1)
+                        while !Task.isCancelled, let a = ayahs.first(where: { $0.ayah == next }) {
+                            let seconds = max(2.5, Double(a.text.count + a.en.count / 2) / Double(4 + user.settings.scrollSpeed * 3))
+                            withAnimation(.linear(duration: seconds)) { proxy.scrollTo(next, anchor: .top) }
+                            try? await Task.sleep(for: .seconds(seconds))
+                            next += 1
+                        }
+                        if !Task.isCancelled { autoScroll = false }
+                    }
                 }
             }
-            if player.active { PlayerBar(colors: colors).padding(.horizontal, 16).padding(.bottom, 8) }
+            if autoScroll {
+                AutoScrollBar(colors: colors, label: "Auto-scroll") { autoScroll = false }
+                    .padding(.horizontal, 16).padding(.bottom, 8)
+            } else if player.active { PlayerBar(colors: colors).padding(.horizontal, 16).padding(.bottom, 8) }
         }
         .toolbar(.hidden, for: .navigationBar)
         .task(id: surahId) { ayahs = quran.ayahs(surah: surahId) }
@@ -74,6 +90,9 @@ struct SurahReaderView: View {
                     Text("\(surah.meaningEn) · \(surah.ayahCount) ayahs").font(.system(size: 12)).foregroundStyle(colors.muted)
                 }
                 .frame(maxWidth: .infinity)
+                IconButton(systemName: autoScroll ? "pause.circle" : "arrow.down.to.line.compact",
+                           label: autoScroll ? "Stop auto-scroll" : "Auto-scroll",
+                           tint: autoScroll ? Palette.emerald : colors.ink) { autoScroll.toggle() }
                 IconButton(systemName: "book", label: "Mushaf view", tint: colors.ink) {
                     let page = ayahs.first { $0.ayah == (visibleAyah ?? 1) }?.page ?? surah.firstPage
                     path.removeLast()
@@ -210,6 +229,14 @@ struct ReaderSettingsSheet: View {
                         HStack(spacing: 8) {
                             ForEach(QuranScript.allCases.suffix(2)) { sc in Pill(label: sc.rawValue, selected: user.settings.script == sc) { user.settings.script = sc } }
                         }
+                        if user.settings.script == .indopak {
+                            Text("Indo-Pak mushaf pages").font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.top, 4)
+                            HStack(spacing: 8) {
+                                ForEach([13, 15, 16, 0], id: \.self) { n in
+                                    Pill(label: n == 0 ? "Flowing" : "\(n) lines", selected: user.settings.indopakLines == n) { user.settings.indopakLines = n }
+                                }
+                            }
+                        }
                         if user.settings.script.pageFontKind != nil {
                             Text("The exact Madani pages. Each page downloads once, the first time you open it.")
                                 .font(.system(size: 12)).foregroundStyle(Palette.muted)
@@ -313,10 +340,16 @@ struct MushafView: View {
     @State private var page: Int = 1
     @State private var selected: Ayah?
     @State private var showSettings = false
+    @State private var anchorId = 0
+    @State private var autoTurn = false
+
+    /// 13, 15 or 16 when reading an Indo-Pak mushaf layout, 0 for the Madani pages.
+    private var ipLines: Int { user.settings.script == .indopak ? user.settings.indopakLines : 0 }
 
     var body: some View {
         let colors = ReaderColors.of(user.settings.theme)
-        let first = quran.ayahs(page: page).first
+        let lines = ipLines
+        let first = quran.firstAyah(lines: lines, page: page)
         ZStack(alignment: .bottom) {
             colors.background.ignoresSafeArea()
             VStack(spacing: 0) {
@@ -324,7 +357,7 @@ struct MushafView: View {
                     IconButton(systemName: "chevron.left", label: "Back", tint: colors.ink) { dismiss() }
                     VStack(spacing: 1) {
                         Text(first.map { quran.surah($0.surah).nameEn } ?? "").font(.system(size: 16, weight: .semibold)).foregroundStyle(colors.ink)
-                        Text("Juz \(first?.juz ?? 1) · Page \(page)").font(.system(size: 12)).foregroundStyle(colors.muted)
+                        Text("Juz \(first?.juz ?? 1) · Page \(page)\(lines > 0 ? " · \(lines) lines" : "")").font(.system(size: 12)).foregroundStyle(colors.muted)
                     }
                     .frame(maxWidth: .infinity)
                     IconButton(systemName: "text.alignleft", label: "Translation view", tint: colors.ink) {
@@ -333,13 +366,18 @@ struct MushafView: View {
                             path.append(Route.surah(a.surah, ayah: a.ayah))
                         }
                     }
+                    IconButton(systemName: autoTurn ? "pause.circle" : "arrow.down.to.line.compact",
+                               label: autoTurn ? "Stop turning pages" : "Turn pages automatically",
+                               tint: autoTurn ? Palette.emerald : colors.ink) { autoTurn.toggle() }
                     IconButton(systemName: "slider.horizontal.3", label: "Reading settings", tint: colors.ink) { showSettings = true }
                 }
                 .padding(.horizontal, 8)
                 TabView(selection: $page) {
-                    ForEach(1...QuranDatabase.pageCount, id: \.self) { p in
+                    ForEach(1...quran.pageCount(lines: lines), id: \.self) { p in
                         Group {
-                            if let kind = user.settings.script.pageFontKind {
+                            if lines > 0 {
+                                IndoPakPage(lines: lines, page: p, colors: colors, selected: $selected)
+                            } else if let kind = user.settings.script.pageFontKind {
                                 ExactPage(page: p, kind: kind, colors: colors, selected: $selected)
                             } else {
                                 MushafPage(page: p, colors: colors, selected: $selected)
@@ -350,19 +388,43 @@ struct MushafView: View {
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
                 .environment(\.layoutDirection, .rightToLeft)
+                .id(lines)
             }
-            if let sel = selected {
+            if autoTurn && selected == nil {
+                AutoScrollBar(colors: colors, label: "Turning pages") { autoTurn = false }
+                    .padding(.horizontal, 16).padding(.bottom, 8)
+            } else if let sel = selected {
                 ayahActions(sel, colors).padding(.horizontal, 16).padding(.bottom, 8)
             } else if player.active {
                 PlayerBar(colors: colors).padding(.horizontal, 16).padding(.bottom, 8)
             }
         }
         .toolbar(.hidden, for: .navigationBar)
-        .onAppear { page = startPage }
+        .onAppear {
+            anchorId = quran.firstAyah(lines: 0, page: startPage)?.id ?? 1
+            page = quran.page(lines: ipLines, ayahId: anchorId)
+        }
+        .onChange(of: ipLines) { _, lines in
+            // Keep the reader on the same ayah when the layout changes.
+            page = quran.page(lines: lines, ayahId: anchorId)
+        }
         .onChange(of: page) { _, p in
             selected = nil
-            if let kind = user.settings.script.pageFontKind { Task { await PageFonts.shared.prefetch(kind, around: p) } }
-            if let a = quran.ayahs(page: p).first { user.setLastRead(LastRead(surah: a.surah, ayah: a.ayah, page: p)) }
+            if ipLines == 0, let kind = user.settings.script.pageFontKind { Task { await PageFonts.shared.prefetch(kind, around: p) } }
+            if let a = quran.firstAyah(lines: ipLines, page: p) {
+                anchorId = a.id
+                user.setLastRead(LastRead(surah: a.surah, ayah: a.ayah, page: a.page))
+            }
+        }
+        .task(id: "\(autoTurn)-\(user.settings.scrollSpeed)-\(ipLines)") {
+            // Auto page turn: a page every 20 s (fastest) to about 2 min (slowest).
+            guard autoTurn else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(150 - user.settings.scrollSpeed * 13))
+                guard !Task.isCancelled else { return }
+                if page >= quran.pageCount(lines: ipLines) { autoTurn = false; return }
+                withAnimation { page += 1 }
+            }
         }
         .sheet(isPresented: $showSettings) { ReaderSettingsSheet().presentationDetents([.medium, .large]) }
     }
@@ -382,6 +444,62 @@ struct MushafView: View {
             Button("Translation") { path.removeLast(); path.append(Route.surah(a.surah, ayah: a.ayah)) }
                 .font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
                 .padding(.horizontal, 14).padding(.vertical, 10).background(Palette.emerald, in: Capsule())
+        }
+        .padding(.leading, 18).padding(.trailing, 8)
+        .frame(height: 64)
+        .glass(in: Capsule(), tint: colors.page.opacity(0.35))
+    }
+}
+
+/// A 13, 15 or 16 line Indo-Pak page, framed like the printed mushaf.
+private struct IndoPakPage: View {
+    let lines: Int
+    let page: Int
+    let colors: ReaderColors
+    @Binding var selected: Ayah?
+    @Environment(RecitationPlayer.self) private var player
+    @Environment(\.quran) private var quran
+
+    var body: some View {
+        let layout = quran.indoPakPage(lines: lines, page: page)
+        let reciting = player.active ? quran.ayah(surah: player.surah, ayah: player.ayah)?.id : nil
+        VStack(spacing: 4) {
+            IndoPakPageView(layout: layout, colors: colors, selectedAyahId: selected?.id, recitingAyahId: reciting) { id in
+                selected = selected?.id == id ? nil : quran.ayah(id: id)
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(colors.page)
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(colors.gold, lineWidth: 0.75))
+            .padding(4)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(colors.gold, lineWidth: 1.5))
+            Text("\(page)").font(.system(size: 12)).foregroundStyle(colors.muted)
+        }
+        .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 92)
+    }
+}
+
+/// Floating control while the page scrolls or turns by itself: slower, speed, faster, stop.
+struct AutoScrollBar: View {
+    let colors: ReaderColors
+    let label: String
+    let onStop: () -> Void
+    @Environment(UserStore.self) private var user
+
+    var body: some View {
+        let speed = user.settings.scrollSpeed
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(label).font(.system(size: 14, weight: .semibold)).foregroundStyle(colors.ink)
+                Text("Speed \(speed) of 10").font(.system(size: 12)).foregroundStyle(colors.muted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            IconButton(systemName: "minus", label: "Slower", tint: colors.ink) { user.settings.scrollSpeed = max(1, speed - 1) }
+            IconButton(systemName: "plus", label: "Faster", tint: colors.ink) { user.settings.scrollSpeed = min(10, speed + 1) }
+            Button(action: onStop) {
+                Image(systemName: "pause.fill").font(.system(size: 18)).foregroundStyle(.white)
+                    .frame(width: 48, height: 48).background(Palette.emerald, in: Circle())
+            }
+            .accessibilityLabel("Stop")
         }
         .padding(.leading, 18).padding(.trailing, 8)
         .frame(height: 64)

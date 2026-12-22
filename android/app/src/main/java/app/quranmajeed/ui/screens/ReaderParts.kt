@@ -109,6 +109,44 @@ fun PlayerBar(
     }
 }
 
+/** Floating control while the page scrolls or turns by itself: slower, speed, faster, stop. */
+@Composable
+fun AutoScrollBar(
+    haze: HazeState,
+    colors: ReaderColors,
+    speed: Int,
+    label: String,
+    onSpeed: (Int) -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier
+            .navigationBarsPadding()
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+            .fillMaxWidth()
+            .height(64.dp)
+            .glass(haze, RoundedCornerShape(32.dp), tint = colors.glass, edge = colors.glassEdge)
+            .padding(start = 18.dp, end = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
+            Text("Speed $speed of 10", fontSize = 12.sp, color = colors.muted)
+        }
+        IconAction(AppIcons.Minus, "Slower", { onSpeed((speed - 1).coerceAtLeast(1)) }, tint = colors.ink)
+        IconAction(AppIcons.Plus, "Faster", { onSpeed((speed + 1).coerceAtMost(10)) }, tint = colors.ink)
+        Box(
+            Modifier
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Palette.Emerald)
+                .clickable(role = Role.Button, onClickLabel = "Stop", onClick = onStop),
+            contentAlignment = Alignment.Center,
+        ) { Icon(AppIcons.Pause, null, tint = Color.White, modifier = Modifier.size(20.dp)) }
+    }
+}
+
 /** Reading settings: theme, Arabic size, reciter and repeat. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -122,6 +160,14 @@ fun ReaderSettingsSheet(settings: Settings, repeat: Int, onDismiss: () -> Unit) 
                     QuranScript.entries.chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { sc -> Pill(sc.label, settings.script == sc, { app.user.updateSettings { it.copy(script = sc) } }) }
+                        }
+                    }
+                    if (settings.script == QuranScript.IndoPak) {
+                        Text("Indo-Pak mushaf pages", fontSize = 12.sp, color = Palette.Muted, modifier = Modifier.padding(top = 4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(13 to "13 lines", 15 to "15 lines", 16 to "16 lines", 0 to "Flowing").forEach { (n, label) ->
+                                Pill(label, settings.indopakLines == n, { app.user.updateSettings { it.copy(indopakLines = n) } })
+                            }
                         }
                     }
                     if (settings.script.usesPageFonts) {

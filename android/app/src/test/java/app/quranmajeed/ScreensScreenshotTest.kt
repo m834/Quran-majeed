@@ -187,6 +187,16 @@ class ScreensScreenshotTest {
         }
     }
 
+    private fun indoPak(lines: Int) = app.user.updateSettings { it.copy(script = QuranScript.IndoPak, indopakLines = lines) }
+
+    @Test fun indoPak13() { indoPak(13); shot("23-indopak-13-lines") { MushafScreen(50, onBack = {}, onOpenTranslation = { _, _ -> }) } }
+
+    @Test fun indoPak15() { indoPak(15); shot("24-indopak-15-lines") { MushafScreen(3, onBack = {}, onOpenTranslation = { _, _ -> }) } }
+
+    @Test fun indoPak16() { indoPak(16); shot("25-indopak-16-lines") { MushafScreen(293, onBack = {}, onOpenTranslation = { _, _ -> }) } }
+
+    @Test fun indoPak16Opening() { indoPak(16); shot("26-indopak-16-p1") { MushafScreen(1, onBack = {}, onOpenTranslation = { _, _ -> }) } }
+
     @Test fun data() = runBlocking {
         val q = app.quran
         assertEquals(114, q.surahs().size)
@@ -205,5 +215,14 @@ class ScreensScreenshotTest {
         assertEquals(82, p586.lines.last().surah)
         assertEquals("Every ayah of Al-Baqarah has page glyphs", 286, q.mushafGlyphsOfSurah(2).size)
         assertTrue(q.ayah(2, 255)!!.indopak.startsWith("اَللّٰهُ"))
+        assertEquals(847, q.pageCount(13))
+        assertEquals(610, q.pageCount(15))
+        assertEquals(548, q.pageCount(16))
+        val kursi = q.ayah(2, 255)!!.id
+        for (lines in listOf(13, 15, 16)) {
+            val page = q.indoPakPage(lines, q.pageOfAyah(lines, kursi))
+            assertTrue("$lines-line page holds 2:255", page.rows.any { r -> r.words.any { it.ayahId == kursi } })
+            assertEquals(lines, page.rows.size)
+        }
     }
 }

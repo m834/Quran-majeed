@@ -40,6 +40,14 @@ enum class MushafLineKind { Text, SurahHeader, Basmala }
 
 data class MushafLine(val line: Int, val kind: MushafLineKind, val surah: Int, val glyphs: List<MushafGlyph>)
 
+/** A word of an Indo-Pak page (DigitalKhatt text), or the ayah sign after an ayah. */
+data class IpWord(val text: String, val ayahId: Int)
+
+data class IpLine(val line: Int, val kind: MushafLineKind, val centered: Boolean, val surah: Int, val words: List<IpWord>)
+
+/** A page of an Indo-Pak mushaf with 13, 15 or 16 lines, as laid out by the Quranic Universal Library. */
+data class IpPageLayout(val lines: Int, val page: Int, val rows: List<IpLine>)
+
 /** A Madani 15-line page as printed by the King Fahd Complex (1421H), drawn with that page's own font. */
 data class MushafPageLayout(val page: Int, val lines: List<MushafLine>)
 
@@ -97,6 +105,8 @@ class QuranRepository(private val context: Context) {
     suspend fun ayahsOfSurah(surah: Int): List<Ayah> = queryAyahs("a.surah = ?", arrayOf(surah.toString()))
 
     suspend fun ayahsOfPage(page: Int): List<Ayah> = queryAyahs("a.page = ?", arrayOf(page.toString()))
+
+    suspend fun ayahById(id: Int): Ayah? = queryAyahs("a.id = ?", arrayOf(id.toString())).firstOrNull()
 
     suspend fun ayah(surah: Int, ayah: Int): Ayah? =
         queryAyahs("a.surah = ? AND a.ayah = ?", arrayOf(surah.toString(), ayah.toString())).firstOrNull()
@@ -167,6 +177,48 @@ class QuranRepository(private val context: Context) {
                 }
             }
         MushafPageLayout(page, lines).also { layoutCache.put(page, it) }
+    }
+
+    private val ipCache = android.util.LruCache<String, IpPageLayout>(12)
+
+    /** Pages of an Indo-Pak layout (13: 847, 15: 610, 16: 548), or of the Madani mushaf for 0. */
+    suspend fun pageCount(lines: Int): Int = if (lines == 0) PAGE_COUNT else withContext(Dispatchers.IO) {
+        db.rawQuery("SELECT MAX(page) FROM ip_line WHERE lines = ?", arrayOf(lines.toString())).use { c -> c.moveToFirst(); c.getInt(0) }
+    }
+
+    /** The page of [lines]-line layout (0 = Madani) on which ayah [ayahId] starts. */
+    suspend fun pageOfAyah(lines: Int, ayahId: Int): Int = withContext(Dispatchers.IO) {
+        val sql = if (lines == 0) "SELECT page FROM ayah WHERE id = ?"
+        else "SELECT MIN(page) FROM ip_line WHERE lines = $lines AND first_word > 0 AND last_word >= (SELECT MIN(id) FROM ip_word WHERE ayah_id = ?)"
+        db.rawQuery(sql, arrayOf(ayahId.toString())).use { c -> if (c.moveToFirst()) c.getInt(0).coerceAtLeast(1) else 1 }
+    }
+
+    /** The first ayah that starts on [page] of a layout (0 = Madani), or the one running onto it. */
+    suspend fun firstAyahOnPage(lines: Int, page: Int): Ayah? {
+        if (lines == 0) return ayahsOfPage(page).firstOrNull()
+        val id = withContext(Dispatchers.IO) {
+            db.rawQuery(
+                "SELECT w.ayah_id FROM ip_line l JOIN ip_word w ON w.id = l.first_word WHERE l.lines = ? AND l.page = ? AND l.first_word > 0 ORDER BY l.line LIMIT 1",
+                arrayOf(lines.toString(), page.toString()),
+            ).use { c -> if (c.moveToFirst()) c.getInt(0) else null }
+        } ?: return null
+        return queryAyahs("a.id = ?", arrayOf(id.toString())).firstOrNull()
+    }
+
+    suspend fun indoPakPage(lines: Int, page: Int): IpPageLayout = ipCache.get("$lines/$page") ?: withContext(Dispatchers.IO) {
+        val rows = db.rawQuery(
+            "SELECT line, kind, centered, surah, first_word, last_word FROM ip_line WHERE lines = ? AND page = ? ORDER BY line",
+            arrayOf(lines.toString(), page.toString()),
+        ).use { c ->
+            buildList { while (c.moveToNext()) add(listOf(c.getInt(0), c.getInt(1), c.getInt(2), c.getInt(3), c.getInt(4), c.getInt(5))) }
+        }
+        val first = rows.filter { it[4] > 0 }.minOfOrNull { it[4] } ?: 0
+        val last = rows.maxOfOrNull { it[5] } ?: 0
+        val words = db.rawQuery("SELECT id, ayah_id, text FROM ip_word WHERE id BETWEEN ? AND ? ORDER BY id", arrayOf(first.toString(), last.toString()))
+            .use { c -> buildMap { while (c.moveToNext()) put(c.getInt(0), IpWord(c.getString(2), c.getInt(1))) } }
+        IpPageLayout(lines, page, rows.map { r ->
+            IpLine(r[0], MushafLineKind.entries[r[1]], r[2] == 1, r[3], if (r[4] > 0) (r[4]..r[5]).mapNotNull { words[it] } else emptyList())
+        }).also { ipCache.put("$lines/$page", it) }
     }
 
     /** The page glyphs of each ayah of a surah, keyed by ayah id, for drawing ayahs in the mushaf fonts. */

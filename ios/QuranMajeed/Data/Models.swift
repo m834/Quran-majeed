@@ -105,6 +105,10 @@ struct ReaderSettings: Codable, Hashable {
     var reciterId: String = Reciter.all[0].id
     var script: QuranScript = .uthmani
     var accent: AppAccent = .emerald
+    /// Indo-Pak mushaf pages: 13, 15 or 16 lines, or 0 for flowing text.
+    var indopakLines: Int = 15
+    /// Auto-scroll speed, 1 (slow) to 10 (fast).
+    var scrollSpeed: Int = 3
 
     init() {}
 
@@ -117,6 +121,8 @@ struct ReaderSettings: Codable, Hashable {
         reciterId = try c.decodeIfPresent(String.self, forKey: .reciterId) ?? Reciter.all[0].id
         script = try c.decodeIfPresent(QuranScript.self, forKey: .script) ?? .uthmani
         accent = try c.decodeIfPresent(AppAccent.self, forKey: .accent) ?? .emerald
+        indopakLines = try c.decodeIfPresent(Int.self, forKey: .indopakLines) ?? 15
+        scrollSpeed = try c.decodeIfPresent(Int.self, forKey: .scrollSpeed) ?? 3
     }
 }
 
@@ -138,6 +144,29 @@ struct MushafLine: Identifiable {
     let surah: Int
     let glyphs: [MushafGlyph]
     var id: Int { line }
+}
+
+/// A word of an Indo-Pak page (DigitalKhatt text), or the ayah sign after an ayah.
+struct IpWord: Hashable, Identifiable {
+    let id: Int
+    let text: String
+    let ayahId: Int
+}
+
+struct IpLine: Identifiable {
+    let line: Int
+    let kind: MushafLineKind
+    let centered: Bool
+    let surah: Int
+    let words: [IpWord]
+    var id: Int { line }
+}
+
+/// A page of an Indo-Pak mushaf with 13, 15 or 16 lines, as laid out by the Quranic Universal Library.
+struct IpPageLayout {
+    let lines: Int
+    let page: Int
+    let rows: [IpLine]
 }
 
 struct MushafPageLayout {

@@ -47,6 +47,11 @@ import androidx.compose.ui.unit.sp
 import app.quranmajeed.data.Ayah
 import app.quranmajeed.data.MushafGlyph
 import app.quranmajeed.data.MushafPageLayout
+import app.quranmajeed.data.IpPageLayout
+import app.quranmajeed.ui.components.IndoPakPageView
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.delay
 import app.quranmajeed.data.PageFonts
 import app.quranmajeed.data.QuranScript
 import app.quranmajeed.data.ReaderTheme
@@ -89,21 +94,43 @@ fun MushafScreen(startPage: Int, onBack: () -> Unit, onOpenTranslation: (surah: 
     val surahs by produceState(emptyList<Surah>()) { value = app.quran.surahs() }
     val colors = readerColors(settings.theme)
     val haze = rememberHazeState()
-    val pager = rememberPagerState(initialPage = startPage - 1) { QuranRepository.PAGE_COUNT }
     var selected by remember { mutableStateOf<Ayah?>(null) }
     var showSettings by remember { mutableStateOf(false) }
     var firstOnPage by remember { mutableStateOf<Ayah?>(null) }
+    var autoTurn by remember { mutableStateOf(false) }
 
     val scope = rememberCoroutineScope()
     val pageKind = settings.script.pageFontKind
+    // Indo-Pak pages have their own numbering; keep the reader on the same ayah when the layout changes.
+    val ipLines = if (settings.script == QuranScript.IndoPak) settings.indopakLines else 0
+    var anchorId by rememberSaveable { mutableIntStateOf(0) }
+    val pagerOrNull by produceState<PagerState?>(null, ipLines) {
+        value = null
+        val anchor = anchorId.takeIf { it > 0 } ?: app.quran.firstAyahOnPage(0, startPage)?.id ?: 1
+        val count = app.quran.pageCount(ipLines)
+        val start = app.quran.pageOfAyah(ipLines, anchor)
+        value = PagerState(currentPage = (start - 1).coerceIn(0, count - 1)) { count }
+    }
+    val pager = pagerOrNull
     LaunchedEffect(pager, pageKind) {
+        if (pager == null) return@LaunchedEffect
         snapshotFlow { pager.currentPage }.distinctUntilChanged().collect { p ->
             selected = null
-            if (pageKind != null) scope.launch { app.pageFonts.prefetch(pageKind, p + 1) }
-            app.quran.ayahsOfPage(p + 1).firstOrNull()?.let {
+            if (pageKind != null && ipLines == 0) scope.launch { app.pageFonts.prefetch(pageKind, p + 1) }
+            app.quran.firstAyahOnPage(ipLines, p + 1)?.let {
                 firstOnPage = it
+                anchorId = it.id
                 app.user.setLastRead(LastRead(it.surah, it.ayah, it.page))
             }
+        }
+    }
+    // Auto page turn: a page every 20 s (fastest) to about 2 min (slowest).
+    LaunchedEffect(autoTurn, settings.scrollSpeed, pager) {
+        if (!autoTurn || pager == null) return@LaunchedEffect
+        while (true) {
+            delay((150 - settings.scrollSpeed * 13) * 1000L)
+            if (pager.currentPage >= pager.pageCount - 1) { autoTurn = false; break }
+            pager.animateScrollToPage(pager.currentPage + 1)
         }
     }
     val title = firstOnPage?.let { a -> surahs.getOrNull(a.surah - 1)?.nameEn } ?: ""
@@ -114,19 +141,33 @@ fun MushafScreen(startPage: Int, onBack: () -> Unit, onOpenTranslation: (surah: 
                 IconAction(AppIcons.Back, "Back", onBack, tint = colors.ink)
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
-                    firstOnPage?.let { Text("Juz ${it.juz} · Page ${pager.currentPage + 1}", fontSize = 12.sp, color = colors.muted) }
+                    firstOnPage?.let {
+                        val lines = if (ipLines > 0) " · $ipLines lines" else ""
+                        Text("Juz ${it.juz} · Page ${(pager?.currentPage ?: 0) + 1}$lines", fontSize = 12.sp, color = colors.muted)
+                    }
                 }
                 IconAction(AppIcons.Lines, "Translation view", {
                     val a = selected ?: firstOnPage
                     if (a != null) onOpenTranslation(a.surah, a.ayah)
                 }, tint = colors.ink)
+                IconAction(AppIcons.AutoScroll, if (autoTurn) "Stop turning pages" else "Turn pages automatically", { autoTurn = !autoTurn },
+                    tint = if (autoTurn) Palette.Emerald else colors.ink)
                 IconAction(AppIcons.Settings, "Reading settings", { showSettings = true }, tint = colors.ink)
             }
-            Rtl {
-                HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { it }) { index ->
+            if (pager == null) Box(Modifier.weight(1f)) else Rtl {
+                HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { ipLines * 1000 + it }) { index ->
                     Rtl {
                         val reciting = playback.takeIf { it.active }?.let { it.surah to it.ayah }
-                        if (pageKind != null) {
+                        if (ipLines > 0) {
+                            IndoPakPage(
+                                lines = ipLines, page = index + 1, colors = colors, surahs = surahs,
+                                selectedId = selected?.id, reciting = reciting,
+                                onSelect = { id ->
+                                    if (selected?.id == id) selected = null
+                                    else scope.launch { selected = app.quran.ayahById(id) }
+                                },
+                            )
+                        } else if (pageKind != null) {
                             ExactPage(
                                 page = index + 1, kind = pageKind, colors = colors, surahs = surahs,
                                 selectedId = selected?.id, reciting = reciting,
@@ -152,6 +193,12 @@ fun MushafScreen(startPage: Int, onBack: () -> Unit, onOpenTranslation: (surah: 
 
         val sel = selected
         when {
+            autoTurn && sel == null -> AutoScrollBar(
+                haze, colors, settings.scrollSpeed, "Turning pages",
+                onSpeed = { v -> app.user.updateSettings { it.copy(scrollSpeed = v) } },
+                onStop = { autoTurn = false },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
             sel != null -> AyahActionBar(
                 haze, colors, sel,
                 bookmarked = app.user.isBookmarked(sel.surah, sel.ayah),
@@ -168,6 +215,32 @@ fun MushafScreen(startPage: Int, onBack: () -> Unit, onOpenTranslation: (surah: 
         }
     }
     if (showSettings) ReaderSettingsSheet(settings, playback.repeatEach) { showSettings = false }
+}
+
+/** A 13, 15 or 16 line Indo-Pak page, framed like the printed mushaf. */
+@Composable
+private fun IndoPakPage(
+    lines: Int,
+    page: Int,
+    colors: ReaderColors,
+    surahs: List<Surah>,
+    selectedId: Int?,
+    reciting: Pair<Int, Int>?,
+    onSelect: (Int) -> Unit,
+) {
+    val app = LocalApp.current
+    val layout by produceState<IpPageLayout?>(null, lines, page) { value = app.quran.indoPakPage(lines, page) }
+    val recitingId by produceState<Int?>(null, reciting) { value = reciting?.let { (s, a) -> app.quran.ayah(s, a)?.id } }
+    PageFrame(colors, page) {
+        layout?.let {
+            IndoPakPageView(
+                it, LocalAppFonts.current, colors,
+                surahNameAr = { s -> surahs.getOrNull(s - 1)?.nameAr ?: "" },
+                selectedAyahId = selectedId, recitingAyahId = recitingId, onTap = onSelect,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
 }
 
 /** A page drawn with the King Fahd Complex font of that page, in the frame of the printed mushaf. */

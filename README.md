@@ -69,11 +69,12 @@ CI builds both apps on every push (`.github/workflows`). The Android job uploads
 ```
 npm pack quran-json@3.1.2 quran-meta@7.1.0     # then extract both
 node data/tools/export_meta.mjs <quran-meta>/dist/hafs.js /tmp/meta.json
-data/tools/fetch_sources.sh /tmp/qsrc            # Hafs + Indo-Pak text, page layout
+data/tools/fetch_sources.sh /tmp/qsrc            # Hafs + Indo-Pak text, page layouts (it prints the paths)
 python3 data/tools/build_db.py --quran-json <quran-json>/dist --meta /tmp/meta.json \
   --hafs /tmp/qsrc/quran-json-main/data/quranpedia/qpc-hafs.json \
   --indopak /tmp/qsrc/quran-json-main/data/digitalkhatt/quran.json \
-  --layout /tmp/qsrc/layout --out data/bundle/quran.db
+  --layout /tmp/qsrc/layout --ip-words <ip-words> --ip13 <ip13> --ip15 <ip15> --ip16 <ip16> \
+  --out data/bundle/quran.db
 ```
 
 Search normalisation lives in three places that must stay in step:
