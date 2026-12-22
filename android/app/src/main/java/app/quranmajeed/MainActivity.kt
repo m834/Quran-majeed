@@ -1,5 +1,6 @@
 package app.quranmajeed
 
+import app.quranmajeed.reminders.Reminders
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -21,9 +22,18 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val app = application as QuranApp
+        openRequest.value = intent?.getStringExtra(Reminders.EXTRA_OPEN)
         setContent {
             val settings by app.user.settings.collectAsState()
-            QuranTheme(settings.accent) { AppNavigation(app) }
+            QuranTheme(settings.accent) { AppNavigation(app, openRequest.value) { openRequest.value = null } }
         }
+    }
+
+    /** Where a tapped reminder asked to go: "continue" or "kahf". */
+    private val openRequest = androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        intent.getStringExtra(Reminders.EXTRA_OPEN)?.let { openRequest.value = it }
     }
 }

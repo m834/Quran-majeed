@@ -87,6 +87,7 @@ private struct KhatmLine: View {
 struct ProgressScreen: View {
     @Binding var path: NavigationPath
     @Environment(ReadingLog.self) private var log
+    @Environment(Reminders.self) private var reminders
     @Environment(\.dismiss) private var dismiss
     @State private var planDays = 30
 
@@ -142,6 +143,36 @@ struct ProgressScreen: View {
                         Text("Reading days").font(.system(size: 15, weight: .semibold))
                         Heatmap()
                     }
+                    card {
+                        @Bindable var reminders = reminders
+                        Text("Reminders").font(.system(size: 15, weight: .semibold))
+                        Toggle(isOn: $reminders.daily) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Daily reading").font(.system(size: 14, weight: .semibold))
+                                Text("Skipped once today's goal is met").font(.system(size: 12)).foregroundStyle(Palette.muted)
+                            }
+                        }
+                        if reminders.daily {
+                            DatePicker("Time", selection: Binding(
+                                get: { Calendar.current.date(bySettingHour: reminders.dailyMinutes / 60, minute: reminders.dailyMinutes % 60, second: 0, of: Date()) ?? Date() },
+                                set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); reminders.dailyMinutes = (c.hour ?? 20) * 60 + (c.minute ?? 0) }
+                            ), displayedComponents: .hourAndMinute)
+                            .font(.system(size: 14))
+                        }
+                        Toggle(isOn: $reminders.streak) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Keep my streak").font(.system(size: 14, weight: .semibold))
+                                Text("At 9:30 pm if you haven't read today").font(.system(size: 12)).foregroundStyle(Palette.muted)
+                            }
+                        }
+                        Toggle(isOn: $reminders.kahf) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Friday Al-Kahf").font(.system(size: 14, weight: .semibold))
+                                Text("Friday at 10 am").font(.system(size: 12)).foregroundStyle(Palette.muted)
+                            }
+                        }
+                    }
+                    .tint(Palette.emerald)
                     card {
                         Text("Khatm plan").font(.system(size: 15, weight: .semibold))
                         if let k = log.khatmProgress {

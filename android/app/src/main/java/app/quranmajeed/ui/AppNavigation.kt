@@ -35,9 +35,21 @@ private object Routes {
 }
 
 @Composable
-fun AppNavigation(app: QuranApp) {
+fun AppNavigation(app: QuranApp, openRequest: String? = null, onOpenHandled: () -> Unit = {}) {
     val nav = rememberNavController()
     val quranNav = remember(nav) { NavQuran(nav) }
+    // A tapped reminder: skip the splash and open the reading it points to.
+    androidx.compose.runtime.LaunchedEffect(openRequest) {
+        val open = openRequest ?: return@LaunchedEffect
+        val (surah, ayah) = when (open) {
+            "kahf" -> 18 to 1
+            else -> app.user.lastRead.value?.let { it.surah to it.ayah } ?: (1 to 1)
+        }
+        nav.navigate(Routes.HUB) { popUpTo(0) { inclusive = true } }
+        nav.navigate(Routes.QURAN)
+        nav.navigate(Routes.read(surah, ayah))
+        onOpenHandled()
+    }
     CompositionLocalProvider(LocalApp provides app) {
         NavHost(
             nav, startDestination = Routes.SPLASH,

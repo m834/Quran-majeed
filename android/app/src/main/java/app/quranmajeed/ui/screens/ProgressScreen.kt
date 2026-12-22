@@ -61,6 +61,22 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.time.temporal.TemporalAdjusters
 import java.util.Locale
+import android.Manifest
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.mutableStateOf
+import app.quranmajeed.reminders.ReminderSettings
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 /** Ring that fills as today's goal is reached. */
 @Composable
@@ -192,6 +208,7 @@ fun ProgressScreen(onBack: () -> Unit, onOpenPage: (Int) -> Unit, today: LocalDa
                 Text("Reading days", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 Heatmap(s.days, today, s.goal)
             }
+            RemindersCard()
             Card {
                 Text("Khatm plan", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 val k = s.khatm
@@ -293,5 +310,66 @@ private fun Heatmap(days: Map<LocalDate, DayStats>, today: LocalDate, goal: Dail
         listOf(0.25f, 0.5f, 0.75f, 1f).forEach { Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(Palette.Emerald.copy(alpha = 0.25f + 0.75f * it))) }
         Text("Goal met", fontSize = 11.sp, color = Palette.Muted)
         Spacer(Modifier.width(1.dp))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+/** Daily, streak and Friday Al-Kahf reminders. Asks for notification permission the first time one is turned on. */
+@Composable
+private fun RemindersCard() {
+    val app = LocalApp.current
+    val r by app.reminders.settings.collectAsState()
+    var pending by remember { mutableStateOf<((ReminderSettings) -> ReminderSettings)?>(null) }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        pending?.let { if (granted) app.reminders.update(it) }
+        pending = null
+    }
+    fun turn(change: (ReminderSettings) -> ReminderSettings, on: Boolean) {
+        if (on && !app.reminders.canNotify() && Build.VERSION.SDK_INT >= 33) {
+            pending = change
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            app.reminders.update(change)
+        }
+    }
+    var pickTime by remember { mutableStateOf(false) }
+    Card {
+        Text("Reminders", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+        val time = LocalTime.of(r.dailyMinutes / 60, r.dailyMinutes % 60).format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+        ReminderRow("Daily reading", "At $time, unless today's goal is met", r.daily, { on -> turn({ it.copy(daily = on) }, on) }) {
+            if (r.daily) Pill("Change time", false, { pickTime = true })
+        }
+        ReminderRow("Keep my streak", "At 9:30 pm if you haven't read today", r.streak, { on -> turn({ it.copy(streak = on) }, on) })
+        ReminderRow("Friday Al-Kahf", "Friday at 10 am", r.kahf, { on -> turn({ it.copy(kahf = on) }, on) })
+    }
+    if (pickTime) {
+        val state = rememberTimePickerState(r.dailyMinutes / 60, r.dailyMinutes % 60)
+        AlertDialog(
+            onDismissRequest = { pickTime = false },
+            confirmButton = {
+                TextButton({ app.reminders.update { it.copy(dailyMinutes = state.hour * 60 + state.minute) }; pickTime = false }) { Text("Save") }
+            },
+            dismissButton = { TextButton({ pickTime = false }) { Text("Cancel") } },
+            title = { Text("Daily reminder time") },
+            text = { TimeInput(state) },
+            containerColor = Palette.Page,
+        )
+    }
+}
+
+@Composable
+private fun ReminderRow(title: String, subtitle: String, on: Boolean, onChange: (Boolean) -> Unit, extra: @Composable () -> Unit = {}) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(subtitle, fontSize = 12.sp, color = Palette.Muted)
+            }
+            Switch(
+                on, onChange,
+                colors = SwitchDefaults.colors(checkedTrackColor = Palette.Emerald, uncheckedTrackColor = Palette.Line, uncheckedBorderColor = Palette.Border),
+            )
+        }
+        extra()
     }
 }

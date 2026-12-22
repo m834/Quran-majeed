@@ -6,6 +6,7 @@ struct QuranMajeedApp: App {
     @State private var user = UserStore()
     @State private var player = RecitationPlayer()
     @State private var reading = ReadingLog()
+    @State private var reminders = Reminders()
 
     var body: some Scene {
         WindowGroup {
@@ -13,6 +14,7 @@ struct QuranMajeedApp: App {
                 .environment(user)
                 .environment(player)
                 .environment(reading)
+                .environment(reminders)
                 .environment(\.quran, quran)
                 .tint(Palette.emerald)
         }
@@ -47,6 +49,10 @@ enum Route: Hashable {
 struct RootView: View {
     @State private var showSplash = true
     @State private var path = NavigationPath()
+    @Environment(UserStore.self) private var user
+    @Environment(ReadingLog.self) private var reading
+    @Environment(Reminders.self) private var reminders
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ZStack {
@@ -61,11 +67,25 @@ struct RootView: View {
                         }
                     }
             }
-            if showSplash {
+            if showSplash && reminders.openRequest == nil {
                 SplashView { withAnimation(.easeOut(duration: 0.35)) { showSplash = false } }
                     .transition(.opacity)
                     .zIndex(1)
             }
+        }
+        .onAppear { reminders.attach(reading) }
+        .onChange(of: phase) { _, p in if p == .active { reminders.reschedule() } }
+        .onChange(of: reading.goalMet) { _, _ in reminders.reschedule() }
+        .onChange(of: reading.today.read) { _, _ in reminders.reschedule() }
+        .onChange(of: reminders.openRequest) { _, open in
+            // A tapped reminder: open the reading it points to.
+            guard let open else { return }
+            showSplash = false
+            let target = open == "kahf" ? (18, 1) : (user.lastRead.map { ($0.surah, $0.ayah) } ?? (1, 1))
+            path = NavigationPath()
+            path.append(Route.quran)
+            path.append(Route.surah(target.0, ayah: target.1))
+            reminders.openRequest = nil
         }
     }
 }

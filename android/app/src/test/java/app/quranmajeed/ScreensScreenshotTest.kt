@@ -1,6 +1,12 @@
 package app.quranmajeed
 
 import app.quranmajeed.data.DayStats
+import app.quranmajeed.reminders.ReminderKind
+import app.quranmajeed.reminders.ReminderReceiver
+import app.quranmajeed.reminders.Reminders
+import app.quranmajeed.reminders.ReminderSettings
+import app.quranmajeed.data.DailyGoal
+import app.quranmajeed.data.GoalUnit
 import app.quranmajeed.data.ReadingLog
 import app.quranmajeed.ui.screens.ProgressScreen
 import androidx.compose.foundation.background
@@ -248,6 +254,34 @@ class ScreensScreenshotTest {
     @Test fun progress() {
         seedReading()
         shot("30-progress") { ProgressScreen(onBack = {}, onOpenPage = {}) }
+    }
+
+    @Test @Config(qualifiers = "w411dp-h1900dp-xxhdpi")
+    fun progressFull() {
+        seedReading()
+        app.reminders.update { it.copy(daily = true, streak = true, kahf = false) }
+        shot("31-progress-full") { ProgressScreen(onBack = {}, onOpenPage = {}) }
+    }
+
+    @Test fun reminderTimes() {
+        val s = ReminderSettings(daily = true, dailyMinutes = 20 * 60)
+        val wedNight = java.time.LocalDateTime.of(2026, 12, 23, 21, 0)
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 24, 20, 0), Reminders.nextTime(ReminderKind.Daily, s, wedNight))
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 23, 21, 30), Reminders.nextTime(ReminderKind.Streak, s, wedNight))
+        assertEquals(java.time.LocalDateTime.of(2026, 12, 25, 10, 0), Reminders.nextTime(ReminderKind.Kahf, s, wedNight))
+    }
+
+    @Test fun dailyReminderSkipsWhenGoalMet() {
+        val nm = org.robolectric.Shadows.shadowOf(app.getSystemService(android.app.NotificationManager::class.java))
+        org.robolectric.Shadows.shadowOf(app).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        val fire = android.content.Intent(Reminders.ACTION).putExtra(Reminders.EXTRA_KIND, ReminderKind.Daily.name)
+        app.reading.setGoal(DailyGoal(GoalUnit.Minutes, 5))
+        ReminderReceiver().onReceive(app, fire)
+        assertEquals(1, nm.allNotifications.size)
+        app.getSystemService(android.app.NotificationManager::class.java).cancelAll()
+        app.reading.addSeconds(6 * 60)
+        ReminderReceiver().onReceive(app, fire)
+        assertEquals(0, nm.allNotifications.size)
     }
 
     @Test fun streaks() {
