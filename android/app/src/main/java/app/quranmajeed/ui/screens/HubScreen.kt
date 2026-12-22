@@ -111,7 +111,7 @@ private val tiles = listOf(
 
 /** The app's front door: Quran Majeed first, other sections as they arrive. */
 @Composable
-fun HubScreen(onOpenQuran: () -> Unit, onContinue: (surah: Int, ayah: Int) -> Unit) {
+fun HubScreen(onOpenQuran: () -> Unit, onContinue: (surah: Int, ayah: Int) -> Unit, onOpenProgress: () -> Unit = {}) {
     val app = LocalApp.current
     val last by app.user.lastRead.collectAsState()
     val surahs by androidx.compose.runtime.produceState(emptyList<Surah>()) { value = app.quran.surahs() }
@@ -195,6 +195,8 @@ fun HubScreen(onOpenQuran: () -> Unit, onContinue: (surah: Int, ayah: Int) -> Un
                     }
                 }
             }
+
+            TodayCard(onOpen = onOpenProgress)
 
             Row(verticalAlignment = Alignment.Bottom) {
                 Text("More for your day", fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))

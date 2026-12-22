@@ -72,6 +72,7 @@ struct HubView: View {
                             .accessibilityLabel("Profile")
                     }
                     quranCard
+                    TodayCard { path.append(Route.progress) }
                     HStack(alignment: .firstTextBaseline) {
                         Text("More for your day").font(.system(size: 17, weight: .bold))
                         Spacer()

@@ -83,6 +83,7 @@ fun QuranHomeScreen(nav: QuranNav, onSeeAll: () -> Unit) {
                         modifier = Modifier.padding(top = 22.dp),
                     )
                 }
+                item { TodayCard(onOpen = nav::openProgress, modifier = Modifier.padding(top = 14.dp)) }
                 item {
                     Row(Modifier.padding(top = 22.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         quickSurahs.forEach { id ->

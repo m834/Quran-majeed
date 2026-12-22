@@ -27,6 +27,7 @@ interface QuranNav {
     fun openSurah(surah: Int, ayah: Int = 1)
     fun openPage(page: Int)
     fun backToHub()
+    fun openProgress()
 }
 
 private val tabs = listOf(

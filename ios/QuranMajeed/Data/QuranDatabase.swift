@@ -65,6 +65,16 @@ final class QuranDatabase {
         return MushafPageLayout(page: page, lines: lines)
     }
 
+    /// The ayahs on a page of a layout (0 = Madani), including one that only starts or ends there.
+    func ayahsOnPage(lines: Int, page: Int) -> [Ayah] {
+        if lines == 0 { return ayahs(page: page) }
+        return ayahs(where: """
+            a.id IN (SELECT DISTINCT w.ayah_id FROM ip_word w WHERE w.id BETWEEN
+              (SELECT MIN(first_word) FROM ip_line WHERE lines = ? AND page = ? AND first_word > 0) AND
+              (SELECT MAX(last_word) FROM ip_line WHERE lines = ? AND page = ?))
+            """, [lines, page, lines, page])
+    }
+
     /// Pages of an Indo-Pak layout (13: 847, 15: 610, 16: 548), or of the Madani mushaf for 0.
     func pageCount(lines: Int) -> Int {
         lines == 0 ? Self.pageCount : (query("SELECT MAX(page) FROM ip_line WHERE lines = ?", [lines]) { $0.int(0) }.first ?? 1)

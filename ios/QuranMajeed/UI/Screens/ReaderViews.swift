@@ -17,6 +17,8 @@ struct SurahReaderView: View {
     @State private var noteFor: Ayah?
     @State private var noteText = ""
     @State private var autoScroll = false
+    @State private var onScreen: [Int: Date] = [:]
+    @Environment(ReadingLog.self) private var reading
 
     var body: some View {
         let surah = quran.surah(surahId)
@@ -38,7 +40,12 @@ struct SurahReaderView: View {
                             ForEach(ayahs) { a in
                                 AyahCard(ayah: a, surah: surah, colors: colors, glyphs: glyphs[a.id], noteFor: $noteFor, noteText: $noteText)
                                     .id(a.ayah)
-                                    .onAppear { visibleAyah = a.ayah; user.setLastRead(LastRead(surah: a.surah, ayah: a.ayah, page: a.page)) }
+                                    .onAppear {
+                                        visibleAyah = a.ayah
+                                        onScreen[a.id] = Date()
+                                        user.setLastRead(LastRead(surah: a.surah, ayah: a.ayah, page: a.page))
+                                    }
+                                    .onDisappear { onScreen[a.id] = nil }
                             }
                         }
                         .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 120)
@@ -69,6 +76,16 @@ struct SurahReaderView: View {
             } else if player.active { PlayerBar(colors: colors).padding(.horizontal, 16).padding(.bottom, 8) }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .trackReadingTime()
+        .task(id: surahId) {
+            // An ayah counts as read once it has stayed on screen for 8 seconds.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(8))
+                let cutoff = Date().addingTimeInterval(-8)
+                let ids = Set(onScreen.filter { $0.value <= cutoff }.keys)
+                reading.markRead(ayahs.filter { ids.contains($0.id) })
+            }
+        }
         .task(id: surahId) { ayahs = quran.ayahs(surah: surahId) }
         .task(id: "\(surahId)-\(user.settings.script.rawValue)") {
             glyphs = user.settings.script.pageFontKind == nil ? [:] : quran.mushafGlyphs(surah: surahId)
@@ -359,6 +376,7 @@ struct MushafView: View {
     @State private var anchorId = 0
     @State private var autoTurn = false
     @State private var scrolledPage: Int?
+    @Environment(ReadingLog.self) private var reading
 
     /// 13, 15 or 16 when reading an Indo-Pak mushaf layout, 0 for the Madani pages.
     private var ipLines: Int { user.settings.script == .indopak ? user.settings.indopakLines : 0 }
@@ -431,6 +449,13 @@ struct MushafView: View {
         .onAppear {
             anchorId = quran.firstAyah(lines: 0, page: startPage)?.id ?? 1
             page = quran.page(lines: ipLines, ayahId: anchorId)
+        }
+        .trackReadingTime()
+        .task(id: "\(page)-\(ipLines)") {
+            // A page counts as read after 20 seconds on it.
+            try? await Task.sleep(for: .seconds(20))
+            guard !Task.isCancelled else { return }
+            reading.markRead(quran.ayahsOnPage(lines: ipLines, page: page))
         }
         .onChange(of: ipLines) { _, lines in
             // Keep the reader on the same ayah when the layout changes.

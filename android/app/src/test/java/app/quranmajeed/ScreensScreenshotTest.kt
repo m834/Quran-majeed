@@ -1,5 +1,8 @@
 package app.quranmajeed
 
+import app.quranmajeed.data.DayStats
+import app.quranmajeed.data.ReadingLog
+import app.quranmajeed.ui.screens.ProgressScreen
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
 import app.quranmajeed.ui.screens.ReaderSettingsContent
@@ -62,6 +65,7 @@ class ScreensScreenshotTest {
         override fun openSurah(surah: Int, ayah: Int) = Unit
         override fun openPage(page: Int) = Unit
         override fun backToHub() = Unit
+        override fun openProgress() = Unit
     }
 
     private fun shot(name: String, content: @Composable () -> Unit) {
@@ -213,6 +217,46 @@ class ScreensScreenshotTest {
                 ReaderSettingsContent(app.user.settings.value, 1)
             }
         }
+    }
+
+    /** Fills the reading log with a believable few months: most days read, a 12-day streak, a khatm under way. */
+    private fun seedReading() {
+        app.reading.startKhatm(30)
+        val db = android.database.sqlite.SQLiteDatabase.openDatabase(app.getDatabasePath("reading.db").path, null, 0)
+        val today = java.time.LocalDate.now()
+        db.execSQL("DELETE FROM day_time"); db.execSQL("DELETE FROM ayah_read")
+        var page = 1
+        for (back in 110 downTo 0) {
+            val day = today.minusDays(back.toLong())
+            if (back > 12 && (back % 5 == 0 || back % 7 == 3)) continue
+            val minutes = if (back == 0) 6 else 4 + (back * 7) % 19
+            db.execSQL("INSERT INTO day_time VALUES(?, ?)", arrayOf<Any>(day.toString(), minutes * 60))
+            if (back <= 3) repeat(if (back == 0) 4 else 20) {
+                db.execSQL("INSERT OR IGNORE INTO ayah_read VALUES(?, ?, ?)", arrayOf<Any>(day.toString(), page * 10, page))
+                page++
+            }
+        }
+        db.close()
+        app.reading.refresh()
+    }
+
+    @Test fun hubToday() {
+        seedReading()
+        shot("29-hub-today") { HubScreen(onOpenQuran = {}, onContinue = { _, _ -> }) }
+    }
+
+    @Test fun progress() {
+        seedReading()
+        shot("30-progress") { ProgressScreen(onBack = {}, onOpenPage = {}) }
+    }
+
+    @Test fun streaks() {
+        val t = java.time.LocalDate.of(2026, 12, 22)
+        val read = DayStats(seconds = 300)
+        val days = listOf(0L, 1L, 2L, 5L, 6L, 7L, 8L).associate { t.minusDays(it) to read }
+        assertEquals(3 to 4, ReadingLog.streaks(days, t))
+        // Not read yet today: the streak up to yesterday still stands.
+        assertEquals(2 to 4, ReadingLog.streaks(days - t, t))
     }
 
     @Test fun data() = runBlocking {

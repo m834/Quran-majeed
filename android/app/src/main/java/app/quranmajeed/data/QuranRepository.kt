@@ -106,6 +106,16 @@ class QuranRepository(private val context: Context) {
 
     suspend fun ayahsOfPage(page: Int): List<Ayah> = queryAyahs("a.page = ?", arrayOf(page.toString()))
 
+    /** The ayahs on a page of a layout (0 = Madani), including one that only starts or ends there. */
+    suspend fun ayahsOnPage(lines: Int, page: Int): List<Ayah> =
+        if (lines == 0) ayahsOfPage(page)
+        else queryAyahs(
+            "a.id IN (SELECT DISTINCT w.ayah_id FROM ip_word w WHERE w.id BETWEEN " +
+                "(SELECT MIN(first_word) FROM ip_line WHERE lines = ? AND page = ? AND first_word > 0) AND " +
+                "(SELECT MAX(last_word) FROM ip_line WHERE lines = ? AND page = ?))",
+            arrayOf(lines.toString(), page.toString(), lines.toString(), page.toString()),
+        )
+
     suspend fun ayahById(id: Int): Ayah? = queryAyahs("a.id = ?", arrayOf(id.toString())).firstOrNull()
 
     suspend fun ayah(surah: Int, ayah: Int): Ayah? =

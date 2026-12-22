@@ -1,5 +1,7 @@
 package app.quranmajeed.ui.screens
 
+import kotlinx.coroutines.delay
+import app.quranmajeed.ui.components.TrackReadingTime
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -88,6 +90,21 @@ fun SurahReaderScreen(surahId: Int, startAyah: Int, onBack: () -> Unit, onOpenMu
     var showSettings by remember { mutableStateOf(false) }
     var noteFor by remember { mutableStateOf<Ayah?>(null) }
     var autoScroll by remember { mutableStateOf(false) }
+    TrackReadingTime()
+    // An ayah counts as read once it has stayed fully on screen for 8 seconds.
+    LaunchedEffect(list, ayahs) {
+        var before = emptySet<Any>()
+        while (true) {
+            delay(8_000)
+            val info = list.layoutInfo
+            val now = info.visibleItemsInfo
+                .filter { it.offset >= info.viewportStartOffset && it.offset + it.size <= info.viewportEndOffset }
+                .map { it.key }.toSet()
+            val stayed = now intersect before
+            app.reading.markRead(ayahs.filter { it.id in stayed })
+            before = now
+        }
+    }
     // Auto-scroll: a steady glide, 14 to 68 dp a second; stops at the end of the surah.
     val density = androidx.compose.ui.platform.LocalDensity.current
     LaunchedEffect(autoScroll, settings.scrollSpeed) {

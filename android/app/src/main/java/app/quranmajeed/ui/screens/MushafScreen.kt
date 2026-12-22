@@ -1,5 +1,6 @@
 package app.quranmajeed.ui.screens
 
+import app.quranmajeed.ui.components.TrackReadingTime
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -145,6 +146,13 @@ fun MushafScreen(startPage: Int, onBack: () -> Unit, onOpenTranslation: (surah: 
                 app.user.setLastRead(LastRead(it.surah, it.ayah, it.page))
             }
         }
+    }
+    TrackReadingTime()
+    // A page counts as read after 20 seconds on it.
+    LaunchedEffect(currentPage, ipLines, pager != null) {
+        if (pager == null) return@LaunchedEffect
+        delay(20_000)
+        app.reading.markRead(app.quran.ayahsOnPage(ipLines, currentPage + 1))
     }
     // Auto-scroll: in Scroll mode a steady glide (about a page a minute at speed 3);
     // in Book mode a page turn every 20 s (fastest) to about 2 min (slowest).

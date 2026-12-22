@@ -1,5 +1,6 @@
 package app.quranmajeed.ui
 
+import app.quranmajeed.ui.screens.ProgressScreen
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ private object Routes {
     const val QURAN = "quran"
     const val READ = "read/{surah}/{ayah}"
     const val MUSHAF = "mushaf/{page}"
+    const val PROGRESS = "progress"
     fun read(surah: Int, ayah: Int) = "read/$surah/$ayah"
     fun mushaf(page: Int) = "mushaf/$page"
 }
@@ -50,7 +52,11 @@ fun AppNavigation(app: QuranApp) {
                 HubScreen(
                     onOpenQuran = { nav.navigate(Routes.QURAN) },
                     onContinue = { s, a -> nav.navigate(Routes.QURAN); nav.navigate(Routes.read(s, a)) },
+                    onOpenProgress = { nav.navigate(Routes.PROGRESS) },
                 )
+            }
+            composable(Routes.PROGRESS) {
+                ProgressScreen(onBack = { nav.popBackStack() }, onOpenPage = { p -> nav.navigate(Routes.mushaf(p)) })
             }
             composable(Routes.QURAN) { QuranShell(quranNav) }
             composable(
@@ -79,4 +85,5 @@ private class NavQuran(private val nav: NavHostController) : QuranNav {
     override fun openSurah(surah: Int, ayah: Int) = nav.navigate(Routes.read(surah, ayah))
     override fun openPage(page: Int) = nav.navigate(Routes.mushaf(page))
     override fun backToHub() { nav.popBackStack(Routes.HUB, inclusive = false) }
+    override fun openProgress() = nav.navigate(Routes.PROGRESS)
 }
