@@ -25,10 +25,23 @@ data class Ayah(
     val ayah: Int,
     val juz: Int,
     val page: Int,
+    /** KFGQPC Hafs Uthmanic script. */
     val text: String,
+    /** Indo-Pak script (DigitalKhatt). */
+    val indopak: String,
     val en: String,
     val ur: String,
 )
+
+/** One glyph of a 15-line mushaf page: a word, or the ayah-number marker after the last word. */
+data class MushafGlyph(val glyph: String, val ayahId: Int, val surah: Int, val ayah: Int)
+
+enum class MushafLineKind { Text, SurahHeader, Basmala }
+
+data class MushafLine(val line: Int, val kind: MushafLineKind, val surah: Int, val glyphs: List<MushafGlyph>)
+
+/** A Madani 15-line page as printed by the King Fahd Complex (1421H), drawn with that page's own font. */
+data class MushafPageLayout(val page: Int, val lines: List<MushafLine>)
 
 data class JuzStart(val juz: Int, val surah: Int, val ayah: Int, val page: Int)
 
@@ -91,7 +104,7 @@ class QuranRepository(private val context: Context) {
     private suspend fun queryAyahs(where: String, args: Array<String>): List<Ayah> = withContext(Dispatchers.IO) {
         db.rawQuery(
             """
-            SELECT a.id, a.surah, a.ayah, a.juz, a.page, a.text, en.text, ur.text
+            SELECT a.id, a.surah, a.ayah, a.juz, a.page, a.text, a.indopak, en.text, ur.text
             FROM ayah a
             JOIN translation en ON en.lang = 'en' AND en.surah = a.surah AND en.ayah = a.ayah
             JOIN translation ur ON ur.lang = 'ur' AND ur.surah = a.surah AND ur.ayah = a.ayah
@@ -116,7 +129,7 @@ class QuranRepository(private val context: Context) {
         val match = terms.joinToString(" ") { "\"" + it.replace("\"", "") + "*\"" }
         db.rawQuery(
             """
-            SELECT a.id, a.surah, a.ayah, a.juz, a.page, a.text, en.text, ur.text
+            SELECT a.id, a.surah, a.ayah, a.juz, a.page, a.text, a.indopak, en.text, ur.text
             FROM ayah_fts f
             JOIN ayah a ON a.id = f.rowid
             JOIN translation en ON en.lang = 'en' AND en.surah = a.surah AND en.ayah = a.ayah
@@ -128,8 +141,48 @@ class QuranRepository(private val context: Context) {
     }
 
     private fun android.database.Cursor.toAyah() = Ayah(
-        getInt(0), getInt(1), getInt(2), getInt(3), getInt(4), getString(5), getString(6), getString(7),
+        getInt(0), getInt(1), getInt(2), getInt(3), getInt(4), getString(5), getString(6), getString(7), getString(8),
     )
+
+    private val layoutCache = android.util.LruCache<Int, MushafPageLayout>(12)
+
+    /** The 15-line layout of a mushaf page, with the glyph codes of that page's font. */
+    suspend fun mushafPage(page: Int): MushafPageLayout = layoutCache.get(page) ?: withContext(Dispatchers.IO) {
+        val glyphs = db.rawQuery(
+            """
+            SELECT w.line, w.glyph, w.ayah_id, a.surah, a.ayah FROM mushaf_word w
+            JOIN ayah a ON a.id = w.ayah_id WHERE w.page = ? ORDER BY w.line, w.col
+            """.trimIndent(),
+            arrayOf(page.toString()),
+        ).use { c ->
+            buildList { while (c.moveToNext()) add(c.getInt(0) to MushafGlyph(c.getString(1), c.getInt(2), c.getInt(3), c.getInt(4))) }
+        }.groupBy({ it.first }, { it.second })
+        val lines = db.rawQuery("SELECT line, kind, surah FROM mushaf_line WHERE page = ? ORDER BY line", arrayOf(page.toString()))
+            .use { c ->
+                buildList {
+                    while (c.moveToNext()) {
+                        val line = c.getInt(0)
+                        add(MushafLine(line, MushafLineKind.entries[c.getInt(1)], c.getInt(2), glyphs[line].orEmpty()))
+                    }
+                }
+            }
+        MushafPageLayout(page, lines).also { layoutCache.put(page, it) }
+    }
+
+    /** The page glyphs of each ayah of a surah, keyed by ayah id, for drawing ayahs in the mushaf fonts. */
+    suspend fun mushafGlyphsOfSurah(surah: Int): Map<Int, List<Pair<Int, String>>> = withContext(Dispatchers.IO) {
+        db.rawQuery(
+            """
+            SELECT w.ayah_id, w.page, w.glyph FROM mushaf_word w JOIN ayah a ON a.id = w.ayah_id
+            WHERE a.surah = ? ORDER BY w.page, w.line, w.col
+            """.trimIndent(),
+            arrayOf(surah.toString()),
+        ).use { c ->
+            val out = LinkedHashMap<Int, MutableList<Pair<Int, String>>>()
+            while (c.moveToNext()) out.getOrPut(c.getInt(0)) { mutableListOf() }.add(c.getInt(1) to c.getString(2))
+            out
+        }
+    }
 
     companion object {
         const val ASSET = "quran.db"

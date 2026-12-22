@@ -2,15 +2,22 @@
 """Builds data/quran.db, the read-only Quran database bundled in both apps.
 
 Inputs:
-  --quran-json  dist/ folder of the quran-json npm package (v3.1.2)
+  --quran-json  dist/ folder of the quran-json npm package (v3.1.2): surah names, translations
   --meta        JSON written by export_meta.mjs (juz, page, rub al-hizb per ayah)
+  --hafs        KFGQPC Uthmanic Hafs text (risan/quran-json data/quranpedia/qpc-hafs.json)
+  --indopak     Indo-Pak text (risan/quran-json data/digitalkhatt/quran.json, MIT)
+  --layout      folder of page-001.json .. page-604.json (Madani 15-line layout, QPC V2 glyphs)
   --out         output SQLite file
 
 Tables:
   surah(id, name_ar, name_en, meaning_en, meaning_ur, revelation, ayah_count, first_page)
-  ayah(id, surah, ayah, juz, page, rub, text, plain)
+  ayah(id, surah, ayah, juz, page, rub, text, indopak, plain)
+      text    = KFGQPC Hafs Uthmanic script (font: UthmanicHafs)
+      indopak = Indo-Pak script (font: DigitalKhatt IndoPak)
   translation(lang, surah, ayah, text)
-  ayah_fts   FTS5 over plain Arabic + English + Urdu, for search
+  mushaf_line(page, line, kind, surah)   kind 0 text, 1 surah header, 2 basmala
+  mushaf_word(page, line, col, ayah_id, glyph)   one QPC V2 / V4 glyph per row, in reading order
+  ayah_fts   FTS4 over plain Arabic + English + Urdu, for search
 """
 import argparse
 import json
@@ -34,10 +41,97 @@ def plain_arabic(text: str) -> str:
     return re.sub(r'\s+', ' ', MARKS.sub('', text).translate(LETTERS)).strip()
 
 
+BISMILLAH_INDOPAK = 'بِسْمِ اللّٰهِ الرَّحْمٰنِ الرَّحِيْمِ'
+
+
+def load_indopak(path):
+    """Indo-Pak text keyed by Hafs (surah, ayah).
+
+    The DigitalKhatt Indo-Pak edition counts Al-Fatiha the South Asian way: the basmala is not
+    numbered and verse 7 of the Hafs count is split in two. Map it back to the Hafs count so
+    every script shares one ayah id.
+    """
+    with open(path, encoding='utf-8') as f:
+        raw = {int(s): [v['text'] for v in vs] for s, vs in json.load(f).items()}
+    out = {}
+    for s, verses in raw.items():
+        if s == 1:
+            assert len(verses) == 7
+            verses = [BISMILLAH_INDOPAK] + verses[:5] + [verses[5] + ' ' + verses[6]]
+        for i, t in enumerate(verses, 1):
+            out[(s, i)] = t
+    return out
+
+
+def fix_page(lines):
+    """Pages 586 and 590 lack their frame lines in the source: a surah starts at the top
+    (header, basmala), its 12 text lines follow, and the next surah's header closes the page."""
+    if len(lines) == 12 and all(l['type'] == 'text' for l in lines) \
+            and lines[0]['words'][0]['location'].endswith(':1:1'):
+        out = [{'line': 1, 'type': 'surah-header'}, {'line': 2, 'type': 'basmala'}]
+        out += [dict(l, line=l['line'] + 2) for l in lines]
+        out.append({'line': 15, 'type': 'surah-header'})
+        return out
+    # Page 207 has the header of Yunus at the top although Yunus starts on page 208: in the
+    # printed mushaf the header closes page 207.
+    if len(lines) == 15 and lines[0]['type'] == 'surah-header' and lines[1]['type'] == 'text' \
+            and not lines[1]['words'][0]['location'].endswith(':1:1'):
+        return [dict(l, line=l['line'] - 1) for l in lines[1:]] + [dict(lines[0], line=15)]
+    return lines
+
+
+def load_layout(db, folder):
+    kinds = {'text': 0, 'surah-header': 1, 'basmala': 2}
+    words = 0
+    for page in range(1, 605):
+        with open(os.path.join(folder, 'page-%03d.json' % page), encoding='utf-8') as f:
+            data = json.load(f)
+        assert data['page'] == page
+        lines = fix_page(data['lines'])
+        assert 1 <= len(lines) <= 15
+        surah = 0
+        for line in lines:
+            kind = kinds[line['type']]
+            col = 0
+            if kind == 0:
+                for w in line['words']:
+                    s, v, _ = map(int, w['location'].split(':'))
+                    aid = db.execute('SELECT id FROM ayah WHERE surah=? AND ayah=?', (s, v)).fetchone()[0]
+                    surah = s
+                    # The last word of an ayah carries the ayah-number glyph after a space.
+                    for g in w['qpcV2'].split():
+                        db.execute('INSERT INTO mushaf_word VALUES(?,?,?,?,?)', (page, line['line'], col, aid, g))
+                        col += 1
+                        words += 1
+            elif kind == 2:
+                pass
+            db.execute('INSERT INTO mushaf_line VALUES(?,?,?,?)', (page, line['line'], kind, surah))
+    db.execute('CREATE INDEX mushaf_word_ayah ON mushaf_word(ayah_id)')
+    # Header and basmala lines belong to the surah of the next text line, which can be on the
+    # next page. (The source labels a header at the foot of a page with the previous surah.)
+    db.execute("""UPDATE mushaf_line SET surah = (SELECT a.surah FROM mushaf_word w JOIN ayah a ON a.id = w.ayah_id
+                  WHERE w.page * 100 + w.line > mushaf_line.page * 100 + mushaf_line.line
+                  ORDER BY w.page, w.line LIMIT 1) WHERE kind IN (1, 2)""")
+    headers = db.execute('SELECT COUNT(DISTINCT surah) FROM mushaf_line WHERE kind = 1').fetchone()[0]
+    basmalas = db.execute('SELECT COUNT(DISTINCT surah) FROM mushaf_line WHERE kind = 2').fetchone()[0]
+    assert headers == 114 and basmalas == 112, (headers, basmalas)
+    bad = db.execute('SELECT COUNT(*) FROM mushaf_line WHERE surah IS NULL OR surah = 0').fetchone()[0]
+    assert bad == 0, bad
+    # Every ayah must be laid out, and the meta page of each ayah must be where its first word is.
+    n = db.execute('SELECT COUNT(DISTINCT ayah_id) FROM mushaf_word').fetchone()[0]
+    assert n == 6236, n
+    mismatch = db.execute("""SELECT COUNT(*) FROM ayah a WHERE a.page !=
+        (SELECT MIN(page) FROM mushaf_word w WHERE w.ayah_id = a.id)""").fetchone()[0]
+    print('layout glyphs', words, 'page mismatches vs quran-meta', mismatch)
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('--quran-json', required=True)
     p.add_argument('--meta', required=True)
+    p.add_argument('--hafs', required=True)
+    p.add_argument('--indopak', required=True)
+    p.add_argument('--layout', required=True)
     p.add_argument('--out', required=True)
     a = p.parse_args()
 
@@ -47,6 +141,11 @@ def main() -> None:
         ur = json.load(f)
     with open(a.meta, encoding='utf-8') as f:
         meta = {(r[1], r[2]): r for r in json.load(f)}
+
+    with open(a.hafs, encoding='utf-8') as f:
+        hafs = {(int(s), v['verse']): v['text'] for s, vs in json.load(f).items() for v in vs}
+    indopak = load_indopak(a.indopak)
+    assert len(hafs) == len(indopak) == 6236
 
     if os.path.exists(a.out):
         os.remove(a.out)
@@ -60,7 +159,14 @@ def main() -> None:
         CREATE TABLE ayah(
           id INTEGER PRIMARY KEY, surah INTEGER NOT NULL, ayah INTEGER NOT NULL,
           juz INTEGER NOT NULL, page INTEGER NOT NULL, rub INTEGER NOT NULL,
-          text TEXT NOT NULL, plain TEXT NOT NULL);
+          text TEXT NOT NULL, indopak TEXT NOT NULL, plain TEXT NOT NULL);
+        CREATE TABLE mushaf_line(
+          page INTEGER NOT NULL, line INTEGER NOT NULL, kind INTEGER NOT NULL, surah INTEGER NOT NULL,
+          PRIMARY KEY(page, line)) WITHOUT ROWID;
+        CREATE TABLE mushaf_word(
+          page INTEGER NOT NULL, line INTEGER NOT NULL, col INTEGER NOT NULL,
+          ayah_id INTEGER NOT NULL, glyph TEXT NOT NULL,
+          PRIMARY KEY(page, line, col)) WITHOUT ROWID;
         CREATE TABLE translation(
           lang TEXT NOT NULL, surah INTEGER NOT NULL, ayah INTEGER NOT NULL, text TEXT NOT NULL,
           PRIMARY KEY(lang, surah, ayah)) WITHOUT ROWID;
@@ -81,19 +187,23 @@ def main() -> None:
             n = v_en['id']
             m = meta[(sid, n)]
             assert v_ur['text'] == v_en['text']
-            plain = plain_arabic(v_en['text'])
-            db.execute('INSERT INTO ayah VALUES(?,?,?,?,?,?,?,?)',
-                       (m[0], sid, n, m[3], m[4], m[5], v_en['text'], plain))
+            text = hafs[(sid, n)]
+            plain = plain_arabic(text)
+            db.execute('INSERT INTO ayah VALUES(?,?,?,?,?,?,?,?,?)',
+                       (m[0], sid, n, m[3], m[4], m[5], text, indopak[(sid, n)], plain))
             db.execute('INSERT INTO translation VALUES(?,?,?,?)', ('en', sid, n, v_en['translation']))
             db.execute('INSERT INTO translation VALUES(?,?,?,?)', ('ur', sid, n, v_ur['translation']))
             db.execute('INSERT INTO ayah_fts(rowid, plain, en, ur) VALUES(?,?,?,?)',
                        (m[0], plain, v_en['translation'], plain_arabic(v_ur['translation'])))
             total += 1
     assert total == 6236, total
+    load_layout(db, a.layout)
 
     db.executemany('INSERT INTO info VALUES(?,?)', [
         ('schema', '1'),
-        ('arabic', 'Uthmani text, The Noble Quran Encyclopedia (quranenc.com), via quran-json 3.1.2'),
+        ('arabic', 'KFGQPC Uthmanic Hafs text, via Quranpedia.net dump (risan/quran-json)'),
+        ('indopak', 'Indo-Pak text, DigitalKhatt (MIT), via risan/quran-json'),
+        ('layout', 'Madani 15-line page layout with QPC V2 glyph codes (Quran Foundation / QUL data)'),
         ('en', 'Saheeh International, via tanzil.net / quran-json 3.1.2'),
         ('ur', "Abul A'la Maududi, via tanzil.net / quran-json 3.1.2"),
         ('meta', 'Juz, page and hizb from quran-meta 7.1.0 (MIT)'),

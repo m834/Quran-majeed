@@ -19,7 +19,10 @@ struct Ayah: Identifiable, Hashable {
     let ayah: Int
     let juz: Int
     let page: Int
+    /// KFGQPC Hafs Uthmanic script.
     let text: String
+    /// Indo-Pak script (DigitalKhatt).
+    let indopak: String
     let en: String
     let ur: String
 
@@ -74,11 +77,63 @@ enum TranslationMode: String, Codable, CaseIterable, Identifiable {
     var showsUrdu: Bool { self == .urdu || self == .both }
 }
 
+/// How the Quran text is drawn. Uthmani and Indo-Pak use bundled fonts; the two mushaf scripts
+/// use the King Fahd Complex page fonts (one per page), downloaded as pages are opened.
+enum QuranScript: String, Codable, CaseIterable, Identifiable {
+    case uthmani = "Uthmani", indopak = "Indo-Pak", mushaf = "Mushaf", tajweed = "Mushaf Tajweed"
+    var id: String { rawValue }
+    var pageFontKind: PageFontKind? {
+        switch self {
+        case .mushaf: .plain
+        case .tajweed: .tajweed
+        default: nil
+        }
+    }
+}
+
 struct ReaderSettings: Codable, Hashable {
     var theme: ReaderTheme = .paper
     var arabicSize: Double = 26
     var translation: TranslationMode = .both
     var reciterId: String = Reciter.all[0].id
+    var script: QuranScript = .uthmani
+
+    init() {}
+
+    /// Settings saved by older versions lack newer keys; fall back to defaults for them.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        theme = try c.decodeIfPresent(ReaderTheme.self, forKey: .theme) ?? .paper
+        arabicSize = try c.decodeIfPresent(Double.self, forKey: .arabicSize) ?? 26
+        translation = try c.decodeIfPresent(TranslationMode.self, forKey: .translation) ?? .both
+        reciterId = try c.decodeIfPresent(String.self, forKey: .reciterId) ?? Reciter.all[0].id
+        script = try c.decodeIfPresent(QuranScript.self, forKey: .script) ?? .uthmani
+    }
+}
+
+/// One glyph of a 15-line mushaf page: a word, or the ayah-number sign after the last word.
+struct MushafGlyph: Hashable, Identifiable {
+    let col: Int
+    let glyph: String
+    let ayahId: Int
+    let surah: Int
+    let ayah: Int
+    var id: Int { col }
+}
+
+enum MushafLineKind: Int { case text = 0, surahHeader = 1, basmala = 2 }
+
+struct MushafLine: Identifiable {
+    let line: Int
+    let kind: MushafLineKind
+    let surah: Int
+    let glyphs: [MushafGlyph]
+    var id: Int { line }
+}
+
+struct MushafPageLayout {
+    let page: Int
+    let lines: [MushafLine]
 }
 
 /// Reciters and where their per-ayah recordings stream from.

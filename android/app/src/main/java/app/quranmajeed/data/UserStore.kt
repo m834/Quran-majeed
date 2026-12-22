@@ -18,9 +18,22 @@ enum class ReaderTheme { Paper, Sepia, Night }
 
 enum class TranslationMode { English, Urdu, Both, None }
 
+/**
+ * How the Quran text is drawn.
+ * Uthmani and Indo-Pak use fonts bundled with the app; the two mushaf scripts use the King Fahd
+ * Complex page fonts (one font per page), downloaded as pages are opened.
+ */
+enum class QuranScript(val label: String, val usesPageFonts: Boolean) {
+    Uthmani("Uthmani", false),
+    IndoPak("Indo-Pak", false),
+    Mushaf("Mushaf", true),
+    Tajweed("Mushaf Tajweed", true),
+}
+
 data class Settings(
     val theme: ReaderTheme = ReaderTheme.Paper,
     val arabicSize: Float = 26f,
+    val script: QuranScript = QuranScript.Uthmani,
     val translation: TranslationMode = TranslationMode.Both,
     val reciter: Reciter = Reciter.ALL.first(),
 )
@@ -107,6 +120,7 @@ class UserStore(context: Context) {
         prefs.edit()
             .putString("theme", s.theme.name)
             .putFloat("arabic_size", s.arabicSize)
+            .putString("script", s.script.name)
             .putString("translation", s.translation.name)
             .putString("reciter", s.reciter.id)
             .apply()
@@ -129,6 +143,7 @@ class UserStore(context: Context) {
     private fun loadSettings() = Settings(
         theme = prefs.getString("theme", null)?.let { runCatching { ReaderTheme.valueOf(it) }.getOrNull() } ?: ReaderTheme.Paper,
         arabicSize = prefs.getFloat("arabic_size", 26f),
+        script = prefs.getString("script", null)?.let { runCatching { QuranScript.valueOf(it) }.getOrNull() } ?: QuranScript.Uthmani,
         translation = prefs.getString("translation", null)?.let { runCatching { TranslationMode.valueOf(it) }.getOrNull() }
             ?: TranslationMode.Both,
         reciter = Reciter.byId(prefs.getString("reciter", null)),

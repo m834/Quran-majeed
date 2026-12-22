@@ -2,12 +2,16 @@
 
 | Content | Source | Licence / terms | Release status |
 |---|---|---|---|
-| Arabic text (Uthmani, Hafs) | The Noble Quran Encyclopedia (quranenc.com), via the `quran-json` npm package 3.1.2 | Republishing verbatim with credit is permitted; packaging under CC BY-SA 4.0 | OK, keep credit in the app's About screen |
+| Arabic text, Uthmani script | King Fahd Complex (KFGQPC) Hafs text, from the Quranpedia.net dump via risan/quran-json | Quranpedia: free to use inside apps; republishing the dataset needs credit and the dump version | OK, credit KFGQPC and Quranpedia in About |
+| Arabic text, Indo-Pak script | DigitalKhatt Indo-Pak edition, via risan/quran-json | MIT | OK |
+| Mushaf page layout (15 lines, 604 pages) and QPC V2 glyph codes | Quranic Universal Library (Tarteel / Quran Foundation) data, mirrored by zonetecde/mushaf-layout | The mirror states no licence; the same data is served by the Quran Foundation API (`code_v2`, `line_number`) | **Regenerate from the Quran Foundation API before release** (same data, licensed) |
+| Mushaf page fonts (QPC V2, V4 tajweed) | King Fahd Complex fonts as hosted by Quran.com / Quran Foundation; downloaded by the app per page, not bundled | KFGQPC: free to use, copy and distribute; no selling or modifying the font | OK; confirm with the Quran Foundation that apps may fetch from its host |
+| KFGQPC Uthmanic Hafs font (bundled) | King Fahd Complex, v18 | Free to use, copy and distribute unmodified; not for sale | OK, keep the file unmodified |
+| DigitalKhatt Indo-Pak font (bundled) | Amine Anane / Tarteel | SIL Open Font License 1.1 | OK |
 | Juz, page (604-page Madani), hizb | `quran-meta` npm package 7.1.0 | MIT | OK |
 | English translation | Saheeh International, via tanzil.net / `quran-json` | Copyright of the publisher; Tanzil distributes translations for non-commercial use | **Needs a licence or replacement before a paid or ad-supported release** |
 | Urdu translation | Abul A'la Maududi, via tanzil.net / `quran-json` | As above | **Same** |
 | Recitation audio (development) | everyayah.com per-ayah MP3s, streamed | Free to stream; no stated commercial licence | **Move to the Quran Foundation audio API before release** |
-| Amiri Quran font | Google Fonts | SIL Open Font License 1.1 | OK |
 | Noto Nastaliq Urdu font | Google Fonts | SIL Open Font License 1.1 | OK |
 | Glass blur (Android) | Haze 1.7.3 by Chris Banes | Apache 2.0 | OK |
 

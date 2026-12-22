@@ -44,8 +44,22 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.quranmajeed.data.ArabicText
 import app.quranmajeed.data.Ayah
+import app.quranmajeed.data.MushafGlyph
+import app.quranmajeed.data.MushafPageLayout
+import app.quranmajeed.data.PageFonts
+import app.quranmajeed.data.QuranScript
+import app.quranmajeed.data.ReaderTheme
+import app.quranmajeed.data.pageFontKind
+import app.quranmajeed.ui.components.PageFontStatus
+import app.quranmajeed.ui.components.QcfPage
+import app.quranmajeed.ui.components.ayahText
+import app.quranmajeed.ui.components.bismillah
+import app.quranmajeed.ui.components.forScript
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.text.font.FontFamily
+import kotlinx.coroutines.launch
 import app.quranmajeed.data.LastRead
 import app.quranmajeed.data.QuranRepository
 import app.quranmajeed.data.Surah
@@ -62,11 +76,10 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-private const val BISMILLAH = "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ"
-
 /**
- * Page-by-page mushaf, swiped right-to-left like a printed Quran. Text flows from the
- * bundled database; exact 15-line page layouts from QUL come in a later step.
+ * Page-by-page mushaf, swiped right-to-left like a printed Quran. The Mushaf and Mushaf Tajweed
+ * scripts draw the exact 15-line Madani page with its own font; Uthmani and Indo-Pak flow the
+ * text of the page in the bundled fonts.
  */
 @Composable
 fun MushafScreen(startPage: Int, onBack: () -> Unit, onOpenTranslation: (surah: Int, ayah: Int) -> Unit) {
@@ -81,9 +94,12 @@ fun MushafScreen(startPage: Int, onBack: () -> Unit, onOpenTranslation: (surah: 
     var showSettings by remember { mutableStateOf(false) }
     var firstOnPage by remember { mutableStateOf<Ayah?>(null) }
 
-    LaunchedEffect(pager) {
+    val scope = rememberCoroutineScope()
+    val pageKind = settings.script.pageFontKind
+    LaunchedEffect(pager, pageKind) {
         snapshotFlow { pager.currentPage }.distinctUntilChanged().collect { p ->
             selected = null
+            if (pageKind != null) scope.launch { app.pageFonts.prefetch(pageKind, p + 1) }
             app.quran.ayahsOfPage(p + 1).firstOrNull()?.let {
                 firstOnPage = it
                 app.user.setLastRead(LastRead(it.surah, it.ayah, it.page))
@@ -109,12 +125,26 @@ fun MushafScreen(startPage: Int, onBack: () -> Unit, onOpenTranslation: (surah: 
             Rtl {
                 HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { it }) { index ->
                     Rtl {
-                        MushafPage(
-                            page = index + 1, colors = colors, size = settings.arabicSize, surahs = surahs,
-                            selectedId = selected?.id,
-                            reciting = playback.takeIf { it.active }?.let { it.surah to it.ayah },
-                            onSelect = { selected = if (selected?.id == it.id) null else it },
-                        )
+                        val reciting = playback.takeIf { it.active }?.let { it.surah to it.ayah }
+                        if (pageKind != null) {
+                            ExactPage(
+                                page = index + 1, kind = pageKind, colors = colors, surahs = surahs,
+                                selectedId = selected?.id, reciting = reciting,
+                                nightTajweed = pageKind == PageFonts.Kind.Tajweed && settings.theme == ReaderTheme.Night,
+                                onSelect = { g ->
+                                    if (selected?.id == g.ayahId) selected = null
+                                    else scope.launch { selected = app.quran.ayah(g.surah, g.ayah) }
+                                },
+                            )
+                        } else {
+                            MushafPage(
+                                page = index + 1, colors = colors, size = settings.arabicSize, surahs = surahs,
+                                script = settings.script,
+                                selectedId = selected?.id,
+                                reciting = reciting,
+                                onSelect = { selected = if (selected?.id == it.id) null else it },
+                            )
+                        }
                     }
                 }
             }
@@ -140,13 +170,72 @@ fun MushafScreen(startPage: Int, onBack: () -> Unit, onOpenTranslation: (surah: 
     if (showSettings) ReaderSettingsSheet(settings, playback.repeatEach) { showSettings = false }
 }
 
-/** One mushaf page. Highlights the tapped ayah, or the one being recited. */
+/** A page drawn with the King Fahd Complex font of that page, in the frame of the printed mushaf. */
+@Composable
+private fun ExactPage(
+    page: Int,
+    kind: PageFonts.Kind,
+    colors: ReaderColors,
+    surahs: List<Surah>,
+    selectedId: Int?,
+    reciting: Pair<Int, Int>?,
+    nightTajweed: Boolean,
+    onSelect: (MushafGlyph) -> Unit,
+) {
+    val app = LocalApp.current
+    var attempt by remember { mutableIntStateOf(0) }
+    val layout by produceState<MushafPageLayout?>(null, page) { value = app.quran.mushafPage(page) }
+    val font by produceState<Result<FontFamily>?>(null, page, kind, attempt) {
+        value = null
+        value = app.pageFonts.family(kind, page)?.let { Result.success(it) } ?: Result.failure(IllegalStateException())
+    }
+    val recitingId = remember(layout, reciting) {
+        reciting?.let { (s, a) -> layout?.lines?.firstNotNullOfOrNull { l -> l.glyphs.firstOrNull { it.surah == s && it.ayah == a }?.ayahId } }
+    }
+    PageFrame(colors, page) {
+        val l = layout
+        val f = font?.getOrNull()
+        if (l != null && f != null) {
+            QcfPage(
+                l, f, LocalAppFonts.current, colors,
+                surahNameAr = { surahs.getOrNull(it - 1)?.nameAr ?: "" },
+                selectedAyahId = selectedId, recitingAyahId = recitingId, nightTajweed = nightTajweed,
+                onTap = onSelect, modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            PageFontStatus(failed = font?.isFailure == true, colors = colors, onRetry = { attempt++ })
+        }
+    }
+}
+
+/** The double gold rule around a page, with the page number below. */
+@Composable
+private fun PageFrame(colors: ReaderColors, page: Int, content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 92.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.weight(1f).fillMaxWidth().border(1.5.dp, colors.gold, RoundedCornerShape(6.dp)).padding(4.dp)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .border(0.75.dp, colors.gold, RoundedCornerShape(3.dp))
+                    .background(colors.page)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+            ) { content() }
+        }
+        Text(page.toString(), Modifier.padding(top = 4.dp), fontSize = 12.sp, color = colors.muted)
+    }
+}
+
+/** One mushaf page in flowing text. Highlights the tapped ayah, or the one being recited. */
 @Composable
 private fun MushafPage(
     page: Int,
     colors: ReaderColors,
     size: Float,
     surahs: List<Surah>,
+    script: QuranScript,
     selectedId: Int?,
     reciting: Pair<Int, Int>?,
     onSelect: (Ayah) -> Unit,
@@ -183,7 +272,7 @@ private fun MushafPage(
                     if (first.ayah == 1 && surahs.isNotEmpty()) {
                         SurahHeader(surahs[first.surah - 1], colors)
                         if (first.surah != 1 && first.surah != 9) {
-                            Text(BISMILLAH, fontFamily = fonts.quran, fontSize = size.sp, color = colors.ink, textAlign = TextAlign.Center)
+                            Text(bismillah(script), fontFamily = fonts.forScript(script), fontSize = size.sp, color = colors.ink, textAlign = TextAlign.Center)
                         }
                     }
                     val text = buildAnnotatedString {
@@ -191,16 +280,14 @@ private fun MushafPage(
                             val on = selectedId == a.id || (selectedId == null && reciting == (a.surah to a.ayah))
                             withLink(LinkAnnotation.Clickable("ayah-${a.id}", TextLinkStyles(SpanStyle(color = colors.ink, textDecoration = TextDecoration.None))) { onSelect(a) }) {
                                 withStyle(SpanStyle(background = if (on) colors.highlight else androidx.compose.ui.graphics.Color.Transparent)) {
-                                    append(a.text)
-                                    append(" \u06DD")
-                                    append(ArabicText.arabicNumber(a.ayah))
+                                    append(ayahText(a, script))
                                 }
                             }
                             append(" ")
                         }
                     }
                     Text(
-                        text, Modifier.fillMaxWidth(), fontFamily = fonts.quran, fontSize = size.sp,
+                        text, Modifier.fillMaxWidth(), fontFamily = fonts.forScript(script), fontSize = size.sp,
                         lineHeight = (size * 2.05f).sp, color = colors.ink, textAlign = TextAlign.Justify,
                     )
                 }

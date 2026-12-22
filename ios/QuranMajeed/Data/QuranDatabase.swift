@@ -50,10 +50,34 @@ final class QuranDatabase {
         return query(sql, [terms.joined(separator: " ")], row: Self.toAyah).map { SearchHit(ayah: $0, surahName: surah($0.surah).nameEn) }
     }
 
+    /// The 15-line layout of a mushaf page, with the glyph codes of that page's font.
+    func mushafPage(_ page: Int) -> MushafPageLayout {
+        let glyphs = Dictionary(grouping: query("""
+            SELECT w.line, w.col, w.glyph, w.ayah_id, a.surah, a.ayah FROM mushaf_word w
+            JOIN ayah a ON a.id = w.ayah_id WHERE w.page = ? ORDER BY w.line, w.col
+            """, [page]) { s in (s.int(0), MushafGlyph(col: s.int(1), glyph: s.text(2), ayahId: s.int(3), surah: s.int(4), ayah: s.int(5))) },
+            by: { $0.0 }).mapValues { $0.map(\.1) }
+        let lines = query("SELECT line, kind, surah FROM mushaf_line WHERE page = ? ORDER BY line", [page]) { s in
+            MushafLine(line: s.int(0), kind: MushafLineKind(rawValue: s.int(1)) ?? .text, surah: s.int(2), glyphs: glyphs[s.int(0)] ?? [])
+        }
+        return MushafPageLayout(page: page, lines: lines)
+    }
+
+    /// The page glyphs of each ayah of a surah, keyed by ayah id: (page, glyph) in reading order.
+    func mushafGlyphs(surah: Int) -> [Int: [(page: Int, glyph: String)]] {
+        let rows = query("""
+            SELECT w.ayah_id, w.page, w.glyph FROM mushaf_word w JOIN ayah a ON a.id = w.ayah_id
+            WHERE a.surah = ? ORDER BY w.page, w.line, w.col
+            """, [surah]) { s in (s.int(0), s.int(1), s.text(2)) }
+        var out: [Int: [(page: Int, glyph: String)]] = [:]
+        for r in rows { out[r.0, default: []].append((page: r.1, glyph: r.2)) }
+        return out
+    }
+
     // MARK: - Internals
 
     private static let ayahSelect = """
-        SELECT a.id, a.surah, a.ayah, a.juz, a.page, a.text, en.text, ur.text
+        SELECT a.id, a.surah, a.ayah, a.juz, a.page, a.text, a.indopak, en.text, ur.text
         FROM ayah a
         JOIN translation en ON en.lang = 'en' AND en.surah = a.surah AND en.ayah = a.ayah
         JOIN translation ur ON ur.lang = 'ur' AND ur.surah = a.surah AND ur.ayah = a.ayah
@@ -61,7 +85,7 @@ final class QuranDatabase {
 
     private static func toAyah(_ s: Statement) -> Ayah {
         Ayah(id: s.int(0), surah: s.int(1), ayah: s.int(2), juz: s.int(3), page: s.int(4),
-             text: s.text(5), en: s.text(6), ur: s.text(7))
+             text: s.text(5), indopak: s.text(6), en: s.text(7), ur: s.text(8))
     }
 
     private func ayahs(where clause: String, _ args: [Any]) -> [Ayah] {

@@ -23,7 +23,17 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
       - name: Build debug and release
         run: ./gradlew assembleDebug assembleRelease
+      - name: Page fonts for the mushaf screenshots
+        run: |
+          mkdir -p /tmp/qcf
+          base=https://raw.githubusercontent.com/quran/quran.com-frontend-next/production/public/fonts/quran/hafs
+          for p in 1 2 3 4 50 51 187 188 586 587; do
+            curl -sfo /tmp/qcf/v2_p$p.ttf $base/v2/ttf/p$p.ttf
+            curl -sfo /tmp/qcf/v4_p$p.ttf $base/v4/colrv1/ttf/p$p.ttf
+          done
       - name: Data tests and screenshots
+        env:
+          QCF_DIR: /tmp/qcf
         run: ./gradlew recordRoborazziDebug
       - uses: actions/upload-artifact@v4
         with:

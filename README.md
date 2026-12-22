@@ -12,6 +12,7 @@ Phase 1 is the Quran core; prayer times, qibla, tasbih, zakat and duas follow.
 | Browse by surah, juz (30) or page (604) | yes | yes |
 | Translation reader: Arabic, English, Urdu, per-ayah actions | yes | yes |
 | Mushaf reader: swipe pages right to left, tap an ayah for actions | yes | yes |
+| Quran scripts: Uthmani, Indo-Pak, exact 15-line Madani Mushaf, Mushaf with tajweed colours | yes | yes (not yet run on a device) |
 | Recitation: 4 reciters, follows along, repeat each ayah 1/3/5/7x | yes | yes |
 | Bookmarks (folders), notes, last-read position | yes | yes |
 | Search: Arabic without vowel marks, English, Urdu, or `2:255` | yes | yes |
@@ -26,6 +27,10 @@ Design canvas: https://claude.ai/artifact/My3iBavuDS5sdVrZ4aPmbW
 |---|---|---|---|---|
 | ![](docs/screenshots/01-splash.jpg) | ![](docs/screenshots/02-hub.jpg) | ![](docs/screenshots/03-quran-home.jpg) | ![](docs/screenshots/05-reader-baqarah.jpg) | ![](docs/screenshots/06-mushaf-p1.jpg) |
 
+| Indo-Pak | Mushaf (exact page) | Mushaf Tajweed | Tajweed, night |
+|---|---|---|---|
+| ![](docs/screenshots/09-reader-indopak-kursi.jpg) | ![](docs/screenshots/10-mushaf-exact-p3.jpg) | ![](docs/screenshots/13-mushaf-tajweed-p3.jpg) | ![](docs/screenshots/14-mushaf-tajweed-p50-night.jpg) |
+
 Android screenshots are rendered by `./gradlew recordRoborazziDebug` from the real database.
 
 ## Layout
@@ -33,7 +38,7 @@ Android screenshots are rendered by `./gradlew recordRoborazziDebug` from the re
 ```
 data/
   bundle/quran.db        Quran text, translations, juz/page/hizb, search index (shared by both apps)
-  bundle/fonts/          Amiri Quran and Noto Nastaliq Urdu (SIL Open Font License)
+  bundle/fonts/          KFGQPC Uthmanic Hafs, DigitalKhatt Indo-Pak, Noto Nastaliq Urdu
   tools/                 Scripts that rebuild quran.db
 android/                 Gradle project, app id app.quranmajeed
 ios/                     XcodeGen project (project.yml), bundle id app.quranmajeed
@@ -63,7 +68,11 @@ CI builds both apps on every push (`.github/workflows`). The Android job uploads
 ```
 npm pack quran-json@3.1.2 quran-meta@7.1.0     # then extract both
 node data/tools/export_meta.mjs <quran-meta>/dist/hafs.js /tmp/meta.json
-python3 data/tools/build_db.py --quran-json <quran-json>/dist --meta /tmp/meta.json --out data/bundle/quran.db
+data/tools/fetch_sources.sh /tmp/qsrc            # Hafs + Indo-Pak text, page layout
+python3 data/tools/build_db.py --quran-json <quran-json>/dist --meta /tmp/meta.json \
+  --hafs /tmp/qsrc/quran-json-main/data/quranpedia/qpc-hafs.json \
+  --indopak /tmp/qsrc/quran-json-main/data/digitalkhatt/quran.json \
+  --layout /tmp/qsrc/layout --out data/bundle/quran.db
 ```
 
 Search normalisation lives in three places that must stay in step:
@@ -73,4 +82,12 @@ Search normalisation lives in three places that must stay in step:
 
 See [ATTRIBUTION.md](ATTRIBUTION.md). In short: the English and Urdu translations and the
 per-ayah audio used during development need licences for a commercial release, and the
-plan is to move them to the Quran Foundation API. The Indo-Pak script waits on a font licence.
+plan is to move them to the Quran Foundation API, along with the mushaf page layout.
+
+## Quran scripts
+
+Uthmani and Indo-Pak ship in the app (fonts about 240 KB and 480 KB). The Mushaf and Mushaf
+Tajweed scripts draw each page with the King Fahd Complex font made for that page, so lines
+break exactly as in the printed Madani mushaf. Those fonts (25 to 300 KB a page) download the
+first time a page is opened and stay on the device. Screenshot tests for these pages need a
+folder of page fonts named `v2_p3.ttf`, `v4_p3.ttf`, ... in `QCF_DIR`.

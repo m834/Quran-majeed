@@ -61,17 +61,19 @@ fun readerColors(theme: ReaderTheme) = when (theme) {
     )
 }
 
+/** [quran] is the KFGQPC Uthmanic Hafs font, also used for Arabic titles; [indopak] is DigitalKhatt Indo-Pak. */
 @Immutable
-data class AppFonts(val quran: FontFamily, val urdu: FontFamily)
+data class AppFonts(val quran: FontFamily, val indopak: FontFamily, val urdu: FontFamily)
 
-val LocalAppFonts = staticCompositionLocalOf { AppFonts(FontFamily.Serif, FontFamily.Serif) }
+val LocalAppFonts = staticCompositionLocalOf { AppFonts(FontFamily.Serif, FontFamily.Serif, FontFamily.Serif) }
 
 @Composable
 fun QuranTheme(content: @Composable () -> Unit) {
     val assets = LocalContext.current.assets
     val fonts = remember(assets) {
         AppFonts(
-            quran = FontFamily(Font("fonts/amiri_quran.ttf", assets)),
+            quran = FontFamily(Font("fonts/kfgqpc_hafs.ttf", assets)),
+            indopak = FontFamily(Font("fonts/digitalkhatt_indopak.otf", assets)),
             urdu = FontFamily(Font("fonts/noto_nastaliq_urdu.ttf", assets)),
         )
     }

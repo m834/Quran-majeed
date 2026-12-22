@@ -38,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.quranmajeed.audio.PlaybackState
+import app.quranmajeed.data.QuranScript
 import app.quranmajeed.data.ReaderTheme
 import app.quranmajeed.data.Reciter
 import app.quranmajeed.data.Settings
@@ -108,6 +109,21 @@ fun ReaderSettingsSheet(settings: Settings, repeat: Int, onDismiss: () -> Unit) 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Palette.Page) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Text("Reading settings", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Section("Quran script") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuranScript.entries.chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { sc -> Pill(sc.label, settings.script == sc, { app.user.updateSettings { it.copy(script = sc) } }) }
+                        }
+                    }
+                    if (settings.script.usesPageFonts) {
+                        Text(
+                            "The exact Madani pages. Each page downloads once, the first time you open it.",
+                            fontSize = 12.sp, color = Palette.Muted,
+                        )
+                    }
+                }
+            }
             Section("Theme") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ReaderTheme.entries.forEach { t ->

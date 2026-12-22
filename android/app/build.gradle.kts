@@ -33,7 +33,11 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.systemProperty("robolectric.dependency.repo.url", "https://repo1.maven.org/maven2") }
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://repo1.maven.org/maven2")
+            // Folder of page fonts (v2_p3.ttf, v4_p3.ttf, ...) for the exact-page screenshots.
+            it.systemProperty("qcf.dir", System.getenv("QCF_DIR") ?: "")
+        }
     }
 
     compileOptions {

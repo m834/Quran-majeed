@@ -8,6 +8,12 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import app.quranmajeed.data.ArabicText
 import app.quranmajeed.data.LastRead
+import app.quranmajeed.data.MushafLineKind
+import app.quranmajeed.data.PageFonts
+import app.quranmajeed.data.QuranScript
+import app.quranmajeed.data.ReaderTheme
+import org.junit.Assume.assumeTrue
+import java.io.File
 import app.quranmajeed.ui.LocalApp
 import app.quranmajeed.ui.screens.HubScreen
 import app.quranmajeed.ui.screens.MushafScreen
@@ -80,6 +86,73 @@ class ScreensScreenshotTest {
 
     @Test fun mushafPage293() = shot("07-mushaf-p293") { MushafScreen(293, onBack = {}, onOpenTranslation = { _, _ -> }) }
 
+    private fun script(script: QuranScript, theme: ReaderTheme = ReaderTheme.Paper) {
+        app.user.updateSettings { it.copy(script = script, theme = theme) }
+    }
+
+    /** Copies page fonts from QCF_DIR into app storage, as if downloaded. Returns false when absent. */
+    private fun seedPageFonts(vararg pages: Int): Boolean {
+        val dir = System.getProperty("qcf.dir").orEmpty().takeIf { it.isNotBlank() }?.let(::File) ?: return false
+        var all = true
+        for (kind in PageFonts.Kind.entries) for (p in pages) {
+            val src = File(dir, "${kind.folder}_p$p.ttf")
+            if (src.exists()) src.copyTo(app.pageFonts.file(kind, p).also { it.parentFile?.mkdirs() }, overwrite = true) else all = false
+        }
+        return all
+    }
+
+    @Test fun readerIndoPak() {
+        script(QuranScript.IndoPak)
+        shot("08-reader-indopak") { SurahReaderScreen(1, 1, onBack = {}, onOpenMushaf = {}) }
+    }
+
+    @Test fun readerIndoPakKursi() {
+        script(QuranScript.IndoPak)
+        shot("09-reader-indopak-kursi") { SurahReaderScreen(2, 255, onBack = {}, onOpenMushaf = {}) }
+    }
+
+    @Test fun exactPage3() {
+        assumeTrue(seedPageFonts(3, 4))
+        script(QuranScript.Mushaf)
+        shot("10-mushaf-exact-p3") { MushafScreen(3, onBack = {}, onOpenTranslation = { _, _ -> }) }
+    }
+
+    @Test fun exactPage1() {
+        assumeTrue(seedPageFonts(1, 2))
+        script(QuranScript.Mushaf)
+        shot("11-mushaf-exact-p1") { MushafScreen(1, onBack = {}, onOpenTranslation = { _, _ -> }) }
+    }
+
+    @Test fun exactPage187() {
+        assumeTrue(seedPageFonts(187, 188))
+        script(QuranScript.Mushaf)
+        shot("12-mushaf-exact-p187") { MushafScreen(187, onBack = {}, onOpenTranslation = { _, _ -> }) }
+    }
+
+    @Test fun tajweedPage3() {
+        assumeTrue(seedPageFonts(3, 4))
+        script(QuranScript.Tajweed)
+        shot("13-mushaf-tajweed-p3") { MushafScreen(3, onBack = {}, onOpenTranslation = { _, _ -> }) }
+    }
+
+    @Test fun tajweedPage50Night() {
+        assumeTrue(seedPageFonts(50, 51))
+        script(QuranScript.Tajweed, ReaderTheme.Night)
+        shot("14-mushaf-tajweed-p50-night") { MushafScreen(50, onBack = {}, onOpenTranslation = { _, _ -> }) }
+    }
+
+    @Test fun readerTajweed() {
+        assumeTrue(seedPageFonts(1))
+        script(QuranScript.Tajweed)
+        shot("15-reader-tajweed") { SurahReaderScreen(1, 1, onBack = {}, onOpenMushaf = {}) }
+    }
+
+    @Test fun exactPage586() {
+        assumeTrue(seedPageFonts(586, 587))
+        script(QuranScript.Mushaf)
+        shot("16-mushaf-exact-p586") { MushafScreen(586, onBack = {}, onOpenTranslation = { _, _ -> }) }
+    }
+
     @Test fun data() = runBlocking {
         val q = app.quran
         assertEquals(114, q.surahs().size)
@@ -90,5 +163,13 @@ class ScreensScreenshotTest {
         assertTrue("English search", q.search("mercy").isNotEmpty())
         assertEquals("بسم الله الرحمن الرحيم", ArabicText.normalize(q.ayah(1, 1)!!.text))
         assertEquals(604, q.ayahsOfPage(604).last().page)
+        // Page layouts: 15 lines, except the two opening pages.
+        assertEquals(8, q.mushafPage(1).lines.size)
+        assertTrue((3..604).all { q.mushafPage(it).lines.size == 15 })
+        val p586 = q.mushafPage(586)
+        assertEquals(MushafLineKind.SurahHeader, p586.lines.first().kind)
+        assertEquals(82, p586.lines.last().surah)
+        assertEquals("Every ayah of Al-Baqarah has page glyphs", 286, q.mushafGlyphsOfSurah(2).size)
+        assertTrue(q.ayah(2, 255)!!.indopak.startsWith("اَللّٰهُ"))
     }
 }

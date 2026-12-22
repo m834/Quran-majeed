@@ -1,5 +1,20 @@
 package app.quranmajeed.ui.screens
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import app.quranmajeed.data.PageFonts
+import app.quranmajeed.data.QuranScript
+import app.quranmajeed.data.ReaderTheme
+import app.quranmajeed.data.pageFontKind
+import app.quranmajeed.ui.components.NightTajweedFilter
+import app.quranmajeed.ui.components.ayahText
+import app.quranmajeed.ui.components.bismillah
+import app.quranmajeed.ui.components.colorMatrix
+import app.quranmajeed.ui.components.forScript
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -52,8 +67,6 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-private const val BISMILLAH = "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ"
-
 /** Ayah-by-ayah reading with translation, recitation and per-ayah actions. */
 @Composable
 fun SurahReaderScreen(surahId: Int, startAyah: Int, onBack: () -> Unit, onOpenMushaf: (page: Int) -> Unit) {
@@ -65,6 +78,10 @@ fun SurahReaderScreen(surahId: Int, startAyah: Int, onBack: () -> Unit, onOpenMu
     val notes by app.user.notes.collectAsState()
     val surah by produceState<Surah?>(null, surahId) { value = app.quran.surah(surahId) }
     val ayahs by produceState(emptyList<Ayah>(), surahId) { value = app.quran.ayahsOfSurah(surahId) }
+    val pageKind = settings.script.pageFontKind
+    val glyphs by produceState(emptyMap<Int, List<Pair<Int, String>>>(), surahId, pageKind != null) {
+        if (pageKind != null) value = app.quran.mushafGlyphsOfSurah(surahId)
+    }
     val colors = readerColors(settings.theme)
     val haze = rememberHazeState()
     val list = rememberLazyListState()
@@ -113,7 +130,8 @@ fun SurahReaderScreen(surahId: Int, startAyah: Int, onBack: () -> Unit, onOpenMu
                 ) {
                     if (header == 1) item(key = "bismillah") {
                         Text(
-                            BISMILLAH, Modifier.fillMaxWidth().padding(vertical = 8.dp), fontFamily = LocalAppFonts.current.quran,
+                            bismillah(settings.script), Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                            fontFamily = LocalAppFonts.current.forScript(settings.script),
                             fontSize = (settings.arabicSize + 2).sp, textAlign = TextAlign.Center, color = colors.ink,
                         )
                     }
@@ -121,6 +139,8 @@ fun SurahReaderScreen(surahId: Int, startAyah: Int, onBack: () -> Unit, onOpenMu
                         val playing = playback.surah == a.surah && playback.ayah == a.ayah
                         AyahCard(
                             a, colors, settings.arabicSize, settings.translation, playing,
+                            script = settings.script, pageKind = pageKind, glyphs = glyphs[a.id],
+                            night = settings.theme == ReaderTheme.Night,
                             bookmarked = bookmarks.any { it.surah == a.surah && it.ayah == a.ayah },
                             hasNote = notes.any { it.surah == a.surah && it.ayah == a.ayah },
                             onPlay = { surah?.let { app.player.play(it.id, a.ayah, it.ayahCount, settings.reciter) } },
@@ -154,6 +174,10 @@ private fun AyahCard(
     arabicSize: Float,
     mode: TranslationMode,
     playing: Boolean,
+    script: QuranScript,
+    pageKind: PageFonts.Kind?,
+    glyphs: List<Pair<Int, String>>?,
+    night: Boolean,
     bookmarked: Boolean,
     hasNote: Boolean,
     onPlay: () -> Unit,
@@ -184,10 +208,34 @@ private fun AyahCard(
             IconAction(AppIcons.Share, "Share", onShare, tint = colors.ink, size = 40)
         }
         Rtl {
-            Text(
-                a.text, Modifier.fillMaxWidth(), fontFamily = LocalAppFonts.current.quran,
-                fontSize = arabicSize.sp, lineHeight = (arabicSize * 1.9f).sp, color = colors.ink, textAlign = TextAlign.Start,
-            )
+            val app = LocalApp.current
+            // Mushaf scripts: each word in the font of the page it is printed on.
+            val pageText by produceState<AnnotatedString?>(null, a.id, pageKind, glyphs) {
+                value = null
+                if (pageKind == null || glyphs.isNullOrEmpty()) return@produceState
+                val families = glyphs.map { it.first }.distinct().associateWith { app.pageFonts.family(pageKind, it) }
+                if (families.values.any { it == null }) return@produceState
+                value = buildAnnotatedString {
+                    glyphs.forEachIndexed { i, (page, g) ->
+                        if (i > 0) append(" ")
+                        withStyle(SpanStyle(fontFamily = families[page])) { append(g) }
+                    }
+                }
+            }
+            val pt = pageText
+            if (pt != null) {
+                val tajweedNight = night && pageKind == PageFonts.Kind.Tajweed
+                Text(
+                    pt, Modifier.fillMaxWidth().colorMatrix(if (tajweedNight) NightTajweedFilter else null),
+                    fontSize = (arabicSize * 1.05f).sp, lineHeight = (arabicSize * 2.1f).sp,
+                    color = if (tajweedNight) Color.Black else colors.ink, textAlign = TextAlign.Start,
+                )
+            } else {
+                Text(
+                    ayahText(a, script), Modifier.fillMaxWidth(), fontFamily = LocalAppFonts.current.forScript(script),
+                    fontSize = arabicSize.sp, lineHeight = (arabicSize * 1.9f).sp, color = colors.ink, textAlign = TextAlign.Start,
+                )
+            }
         }
         if (mode == TranslationMode.English || mode == TranslationMode.Both) {
             Text(a.en, fontSize = 15.sp, lineHeight = 23.sp, color = colors.ink.copy(alpha = 0.86f))

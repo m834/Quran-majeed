@@ -41,7 +41,10 @@ struct ReaderColors {
 }
 
 enum AppFont {
-    static func quran(_ size: CGFloat) -> Font { .custom("AmiriQuran-Regular", size: size) }
+    /// KFGQPC Hafs Uthmanic script; also used for Arabic titles.
+    static func quran(_ size: CGFloat) -> Font { .custom("KFGQPCHAFSUthmanicScript-Regula", size: size) }
+    static func indopak(_ size: CGFloat) -> Font { .custom("DigitalKhattIndoPakRegular", size: size) }
+    static func forScript(_ script: QuranScript, _ size: CGFloat) -> Font { script == .indopak ? indopak(size) : quran(size) }
     static func urdu(_ size: CGFloat) -> Font { .custom("NotoNastaliqUrdu-Regular", size: size) }
 }
 

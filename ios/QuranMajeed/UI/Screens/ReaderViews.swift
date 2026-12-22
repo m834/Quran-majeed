@@ -1,6 +1,5 @@
+import CoreText
 import SwiftUI
-
-private let bismillah = "بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ"
 
 /// Ayah-by-ayah reading with translation, recitation and per-ayah actions.
 struct SurahReaderView: View {
@@ -12,6 +11,7 @@ struct SurahReaderView: View {
     @Environment(\.quran) private var quran
     @Environment(\.dismiss) private var dismiss
     @State private var ayahs: [Ayah] = []
+    @State private var glyphs: [Int: [(page: Int, glyph: String)]] = [:]
     @State private var visibleAyah: Int?
     @State private var showSettings = false
     @State private var noteFor: Ayah?
@@ -30,11 +30,12 @@ struct SurahReaderView: View {
                     ScrollView {
                         LazyVStack(spacing: 12) {
                             if surahId != 1 && surahId != 9 {
-                                Text(bismillah).font(AppFont.quran(user.settings.arabicSize + 2)).foregroundStyle(colors.ink)
+                                Text(bismillah(user.settings.script)).font(AppFont.forScript(user.settings.script, user.settings.arabicSize + 2))
+                                    .foregroundStyle(colors.ink)
                                     .padding(.vertical, 8)
                             }
                             ForEach(ayahs) { a in
-                                AyahCard(ayah: a, surah: surah, colors: colors, noteFor: $noteFor, noteText: $noteText)
+                                AyahCard(ayah: a, surah: surah, colors: colors, glyphs: glyphs[a.id], noteFor: $noteFor, noteText: $noteText)
                                     .id(a.ayah)
                                     .onAppear { visibleAyah = a.ayah; user.setLastRead(LastRead(surah: a.surah, ayah: a.ayah, page: a.page)) }
                             }
@@ -53,6 +54,9 @@ struct SurahReaderView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .task(id: surahId) { ayahs = quran.ayahs(surah: surahId) }
+        .task(id: "\(surahId)-\(user.settings.script.rawValue)") {
+            glyphs = user.settings.script.pageFontKind == nil ? [:] : quran.mushafGlyphs(surah: surahId)
+        }
         .sheet(isPresented: $showSettings) { ReaderSettingsSheet().presentationDetents([.medium, .large]) }
         .alert("Note · \(noteFor?.ref ?? "")", isPresented: Binding(get: { noteFor != nil }, set: { if !$0 { noteFor = nil } })) {
             TextField("Your reflection on this ayah", text: $noteText, axis: .vertical)
@@ -95,6 +99,7 @@ private struct AyahCard: View {
     let ayah: Ayah
     let surah: Surah
     let colors: ReaderColors
+    let glyphs: [(page: Int, glyph: String)]?
     @Binding var noteFor: Ayah?
     @Binding var noteText: String
     @Environment(UserStore.self) private var user
@@ -124,10 +129,17 @@ private struct AyahCard: View {
                 }
                 .accessibilityLabel("Share")
             }
-            Text(ayah.text)
-                .font(AppFont.quran(user.settings.arabicSize))
-                .lineSpacing(user.settings.arabicSize * 0.7)
-                .foregroundStyle(colors.ink)
+            Group {
+                if let kind = user.settings.script.pageFontKind, let glyphs, !glyphs.isEmpty {
+                    PageGlyphAyahText(ayah: ayah, glyphs: glyphs, kind: kind, size: user.settings.arabicSize,
+                                      colors: colors, night: user.settings.theme == .night)
+                } else {
+                    Text(ayahText(ayah, user.settings.script))
+                        .font(AppFont.forScript(user.settings.script, user.settings.arabicSize))
+                        .lineSpacing(user.settings.arabicSize * 0.7)
+                        .foregroundStyle(colors.ink)
+                }
+            }
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .multilineTextAlignment(.trailing)
                 .environment(\.layoutDirection, .rightToLeft)
@@ -190,6 +202,20 @@ struct ReaderSettingsSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Reading settings").font(.system(size: 18, weight: .bold))
+                section("Quran script") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            ForEach(QuranScript.allCases.prefix(2)) { sc in Pill(label: sc.rawValue, selected: user.settings.script == sc) { user.settings.script = sc } }
+                        }
+                        HStack(spacing: 8) {
+                            ForEach(QuranScript.allCases.suffix(2)) { sc in Pill(label: sc.rawValue, selected: user.settings.script == sc) { user.settings.script = sc } }
+                        }
+                        if user.settings.script.pageFontKind != nil {
+                            Text("The exact Madani pages. Each page downloads once, the first time you open it.")
+                                .font(.system(size: 12)).foregroundStyle(Palette.muted)
+                        }
+                    }
+                }
                 section("Theme") {
                     HStack(spacing: 8) {
                         ForEach(ReaderTheme.allCases) { t in Pill(label: t.rawValue, selected: user.settings.theme == t) { user.settings.theme = t } }
@@ -222,8 +248,9 @@ struct ReaderSettingsSheet: View {
     }
 }
 
-/// Page-by-page mushaf, swiped right-to-left like a printed Quran. Text flows from the
-/// bundled database; exact 15-line page layouts from QUL come in a later step.
+/// Page-by-page mushaf, swiped right-to-left like a printed Quran. The Mushaf and Mushaf Tajweed
+/// scripts draw the exact 15-line Madani page with its own font; Uthmani and Indo-Pak flow the
+/// text of the page in the bundled fonts.
 struct MushafView: View {
     let startPage: Int
     @Binding var path: NavigationPath
@@ -259,7 +286,14 @@ struct MushafView: View {
                 .padding(.horizontal, 8)
                 TabView(selection: $page) {
                     ForEach(1...QuranDatabase.pageCount, id: \.self) { p in
-                        MushafPage(page: p, colors: colors, selected: $selected).tag(p)
+                        Group {
+                            if let kind = user.settings.script.pageFontKind {
+                                ExactPage(page: p, kind: kind, colors: colors, selected: $selected)
+                            } else {
+                                MushafPage(page: p, colors: colors, selected: $selected)
+                            }
+                        }
+                        .tag(p)
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
@@ -275,6 +309,7 @@ struct MushafView: View {
         .onAppear { page = startPage }
         .onChange(of: page) { _, p in
             selected = nil
+            if let kind = user.settings.script.pageFontKind { Task { await PageFonts.shared.prefetch(kind, around: p) } }
             if let a = quran.ayahs(page: p).first { user.setLastRead(LastRead(surah: a.surah, ayah: a.ayah, page: p)) }
         }
         .sheet(isPresented: $showSettings) { ReaderSettingsSheet().presentationDetents([.medium, .large]) }
@@ -302,6 +337,58 @@ struct MushafView: View {
     }
 }
 
+/// A page drawn with the King Fahd Complex font of that page, in the frame of the printed mushaf.
+private struct ExactPage: View {
+    let page: Int
+    let kind: PageFontKind
+    let colors: ReaderColors
+    @Binding var selected: Ayah?
+    @Environment(UserStore.self) private var user
+    @Environment(RecitationPlayer.self) private var player
+    @Environment(\.quran) private var quran
+    @State private var font: CTFontDescriptor?
+    @State private var failed = false
+    @State private var attempt = 0
+
+    var body: some View {
+        let layout = quran.mushafPage(page)
+        VStack(spacing: 4) {
+            Group {
+                if let font {
+                    let reciting = player.active ? layout.lines.lazy.flatMap(\.glyphs).first { $0.surah == player.surah && $0.ayah == player.ayah }?.ayahId : nil
+                    QcfPageView(layout: layout, font: font, colors: colors, selectedAyahId: selected?.id, recitingAyahId: reciting,
+                                nightTajweed: kind == .tajweed && user.settings.theme == .night) { g in
+                        selected = selected?.id == g.ayahId ? nil : quran.ayah(surah: g.surah, ayah: g.ayah)
+                    }
+                } else if failed {
+                    VStack(spacing: 6) {
+                        Text("This page needs a one-time download.").foregroundStyle(colors.ink)
+                        Text("Check your connection.").foregroundStyle(colors.muted)
+                        Button("Try again") { failed = false; attempt += 1 }
+                            .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                            .padding(.horizontal, 18).padding(.vertical, 10).background(Palette.emerald, in: Capsule())
+                            .padding(.top, 10)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    ProgressView().tint(colors.gold).frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(colors.page)
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(colors.gold, lineWidth: 0.75))
+            .padding(4)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(colors.gold, lineWidth: 1.5))
+            Text("\(page)").font(.system(size: 12)).foregroundStyle(colors.muted)
+        }
+        .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 92)
+        .task(id: "\(page)-\(kind.rawValue)-\(attempt)") {
+            font = await PageFonts.shared.descriptor(kind, page: page)
+            failed = font == nil
+        }
+    }
+}
+
 private struct MushafPage: View {
     let page: Int
     let colors: ReaderColors
@@ -320,11 +407,12 @@ private struct MushafPage: View {
                     if first.ayah == 1 {
                         surahHeader(quran.surah(first.surah))
                         if first.surah != 1 && first.surah != 9 {
-                            Text(bismillah).font(AppFont.quran(user.settings.arabicSize)).foregroundStyle(colors.ink)
+                            Text(bismillah(user.settings.script)).font(AppFont.forScript(user.settings.script, user.settings.arabicSize))
+                                .foregroundStyle(colors.ink)
                         }
                     }
                     Text(text(for: block))
-                        .font(AppFont.quran(user.settings.arabicSize))
+                        .font(AppFont.forScript(user.settings.script, user.settings.arabicSize))
                         .lineSpacing(user.settings.arabicSize * 0.75)
                         .foregroundStyle(colors.ink)
                         .multilineTextAlignment(.center)
@@ -351,7 +439,7 @@ private struct MushafPage: View {
     private func text(for block: [Ayah]) -> AttributedString {
         var out = AttributedString()
         for a in block {
-            var part = AttributedString(a.text + " \u{06DD}" + ArabicText.arabicNumber(a.ayah))
+            var part = AttributedString(ayahText(a, user.settings.script))
             part.link = URL(string: "ayah://select/\(a.id)")
             let on = selected?.id == a.id || (selected == nil && player.surah == a.surah && player.ayah == a.ayah)
             if on { part.backgroundColor = colors.highlight }
