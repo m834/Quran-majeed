@@ -42,6 +42,8 @@ data class Settings(
     val indopakLines: Int = 15,
     /** Auto-scroll speed, 1 (slow) to 10 (fast). */
     val scrollSpeed: Int = 3,
+    /** Mushaf pages: false = Book (swipe sideways page by page), true = Scroll (pages run top to bottom). */
+    val pageScroll: Boolean = false,
     val translation: TranslationMode = TranslationMode.Both,
     val reciter: Reciter = Reciter.ALL.first(),
 )
@@ -132,6 +134,7 @@ class UserStore(context: Context) {
             .putString("accent", s.accent.name)
             .putInt("indopak_lines", s.indopakLines)
             .putInt("scroll_speed", s.scrollSpeed)
+            .putBoolean("page_scroll", s.pageScroll)
             .putString("translation", s.translation.name)
             .putString("reciter", s.reciter.id)
             .apply()
@@ -156,6 +159,7 @@ class UserStore(context: Context) {
         arabicSize = prefs.getFloat("arabic_size", 26f),
         indopakLines = prefs.getInt("indopak_lines", 15),
         scrollSpeed = prefs.getInt("scroll_speed", 3),
+        pageScroll = prefs.getBoolean("page_scroll", false),
         accent = prefs.getString("accent", null)?.let { runCatching { AppAccent.valueOf(it) }.getOrNull() } ?: AppAccent.Emerald,
         script = prefs.getString("script", null)?.let { runCatching { QuranScript.valueOf(it) }.getOrNull() } ?: QuranScript.Uthmani,
         translation = prefs.getString("translation", null)?.let { runCatching { TranslationMode.valueOf(it) }.getOrNull() }

@@ -221,6 +221,30 @@ struct ReaderSettingsSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Reading settings").font(.system(size: 18, weight: .bold))
+                section("Mushaf reading") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Pill(label: "Book", selected: !user.settings.pageScroll) { user.settings.pageScroll = false }
+                            Pill(label: "Scroll", selected: user.settings.pageScroll) { user.settings.pageScroll = true }
+                        }
+                        Text(user.settings.pageScroll ? "Pages run top to bottom, one after another." : "Swipe sideways, a page at a time, like a printed Quran.")
+                            .font(.system(size: 12)).foregroundStyle(Palette.muted)
+                    }
+                }
+                section("Indo-Pak pages") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            ForEach([13, 15, 16, 0], id: \.self) { n in
+                                Pill(label: n == 0 ? "Flowing" : "\(n) lines",
+                                     selected: user.settings.script == .indopak && user.settings.indopakLines == n) {
+                                    user.settings.script = .indopak
+                                    user.settings.indopakLines = n
+                                }
+                            }
+                        }
+                        Text("Choosing one switches to the Indo-Pak script.").font(.system(size: 12)).foregroundStyle(Palette.muted)
+                    }
+                }
                 section("Quran script") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
@@ -228,14 +252,6 @@ struct ReaderSettingsSheet: View {
                         }
                         HStack(spacing: 8) {
                             ForEach(QuranScript.allCases.suffix(2)) { sc in Pill(label: sc.rawValue, selected: user.settings.script == sc) { user.settings.script = sc } }
-                        }
-                        if user.settings.script == .indopak {
-                            Text("Indo-Pak mushaf pages").font(.system(size: 12)).foregroundStyle(Palette.muted).padding(.top, 4)
-                            HStack(spacing: 8) {
-                                ForEach([13, 15, 16, 0], id: \.self) { n in
-                                    Pill(label: n == 0 ? "Flowing" : "\(n) lines", selected: user.settings.indopakLines == n) { user.settings.indopakLines = n }
-                                }
-                            }
                         }
                         if user.settings.script.pageFontKind != nil {
                             Text("The exact Madani pages. Each page downloads once, the first time you open it.")
@@ -342,6 +358,7 @@ struct MushafView: View {
     @State private var showSettings = false
     @State private var anchorId = 0
     @State private var autoTurn = false
+    @State private var scrolledPage: Int?
 
     /// 13, 15 or 16 when reading an Indo-Pak mushaf layout, 0 for the Madani pages.
     private var ipLines: Int { user.settings.script == .indopak ? user.settings.indopakLines : 0 }
@@ -372,26 +389,37 @@ struct MushafView: View {
                     IconButton(systemName: "slider.horizontal.3", label: "Reading settings", tint: colors.ink) { showSettings = true }
                 }
                 .padding(.horizontal, 8)
-                TabView(selection: $page) {
-                    ForEach(1...quran.pageCount(lines: lines), id: \.self) { p in
-                        Group {
-                            if lines > 0 {
-                                IndoPakPage(lines: lines, page: p, colors: colors, selected: $selected)
-                            } else if let kind = user.settings.script.pageFontKind {
-                                ExactPage(page: p, kind: kind, colors: colors, selected: $selected)
-                            } else {
-                                MushafPage(page: p, colors: colors, selected: $selected)
+                let pages = 1...quran.pageCount(lines: lines)
+                if user.settings.pageScroll {
+                    GeometryReader { geo in
+                        ScrollView {
+                            LazyVStack(spacing: 0) {
+                                ForEach(pages, id: \.self) { p in
+                                    pageView(p, colors).frame(height: geo.size.height * 0.94).id(p)
+                                }
                             }
+                            .scrollTargetLayout()
+                            .padding(.bottom, 96)
                         }
-                        .tag(p)
+                        .scrollPosition(id: $scrolledPage, anchor: .top)
+                        .environment(\.pageBottom, 6)
                     }
+                    .id("scroll-\(lines)")
+                    .onAppear { scrolledPage = page }
+                    .onChange(of: scrolledPage) { _, p in if let p, p != page { page = p } }
+                } else {
+                    TabView(selection: $page) {
+                        ForEach(pages, id: \.self) { p in
+                            pageView(p, colors).tag(p)
+                        }
+                    }
+                    .tabViewStyle(.page(indexDisplayMode: .never))
+                    .environment(\.layoutDirection, .rightToLeft)
+                    .id(lines)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                .environment(\.layoutDirection, .rightToLeft)
-                .id(lines)
             }
             if autoTurn && selected == nil {
-                AutoScrollBar(colors: colors, label: "Turning pages") { autoTurn = false }
+                AutoScrollBar(colors: colors, label: user.settings.pageScroll ? "Auto-scroll" : "Turning pages") { autoTurn = false }
                     .padding(.horizontal, 16).padding(.bottom, 8)
             } else if let sel = selected {
                 ayahActions(sel, colors).padding(.horizontal, 16).padding(.bottom, 8)
@@ -416,9 +444,19 @@ struct MushafView: View {
                 user.setLastRead(LastRead(surah: a.surah, ayah: a.ayah, page: a.page))
             }
         }
-        .task(id: "\(autoTurn)-\(user.settings.scrollSpeed)-\(ipLines)") {
-            // Auto page turn: a page every 20 s (fastest) to about 2 min (slowest).
+        .task(id: "\(autoTurn)-\(user.settings.scrollSpeed)-\(ipLines)-\(user.settings.pageScroll)") {
+            // Auto-scroll: in Scroll mode the pages glide up steadily, one page every 20 s to 2 min;
+            // in Book mode the page turns on the same timing.
             guard autoTurn else { return }
+            if user.settings.pageScroll {
+                while !Task.isCancelled {
+                    let seconds = Double(150 - user.settings.scrollSpeed * 13)
+                    if page >= quran.pageCount(lines: ipLines) { autoTurn = false; return }
+                    withAnimation(.linear(duration: seconds)) { scrolledPage = page + 1 }
+                    try? await Task.sleep(for: .seconds(seconds))
+                }
+                return
+            }
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(150 - user.settings.scrollSpeed * 13))
                 guard !Task.isCancelled else { return }
@@ -427,6 +465,18 @@ struct MushafView: View {
             }
         }
         .sheet(isPresented: $showSettings) { ReaderSettingsSheet().presentationDetents([.medium, .large]) }
+    }
+
+    @ViewBuilder
+    private func pageView(_ p: Int, _ colors: ReaderColors) -> some View {
+        let lines = ipLines
+        if lines > 0 {
+            IndoPakPage(lines: lines, page: p, colors: colors, selected: $selected)
+        } else if let kind = user.settings.script.pageFontKind {
+            ExactPage(page: p, kind: kind, colors: colors, selected: $selected)
+        } else {
+            MushafPage(page: p, colors: colors, selected: $selected)
+        }
     }
 
     private func ayahActions(_ a: Ayah, _ colors: ReaderColors) -> some View {
@@ -459,6 +509,7 @@ private struct IndoPakPage: View {
     @Binding var selected: Ayah?
     @Environment(RecitationPlayer.self) private var player
     @Environment(\.quran) private var quran
+    @Environment(\.pageBottom) private var pageBottom
 
     var body: some View {
         let layout = quran.indoPakPage(lines: lines, page: page)
@@ -474,7 +525,17 @@ private struct IndoPakPage: View {
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(colors.gold, lineWidth: 1.5))
             Text("\(page)").font(.system(size: 12)).foregroundStyle(colors.muted)
         }
-        .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 92)
+        .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, pageBottom)
+    }
+}
+
+private struct PageBottomKey: EnvironmentKey { static let defaultValue: CGFloat = 92 }
+
+extension EnvironmentValues {
+    /// Room under a mushaf page: the floating bars in Book mode, a small gap between pages in Scroll mode.
+    var pageBottom: CGFloat {
+        get { self[PageBottomKey.self] }
+        set { self[PageBottomKey.self] = newValue }
     }
 }
 
@@ -516,6 +577,7 @@ private struct ExactPage: View {
     @Environment(UserStore.self) private var user
     @Environment(RecitationPlayer.self) private var player
     @Environment(\.quran) private var quran
+    @Environment(\.pageBottom) private var pageBottom
     @State private var font: CTFontDescriptor?
     @State private var failed = false
     @State private var attempt = 0
@@ -551,7 +613,7 @@ private struct ExactPage: View {
             .overlay(RoundedRectangle(cornerRadius: 6).stroke(colors.gold, lineWidth: 1.5))
             Text("\(page)").font(.system(size: 12)).foregroundStyle(colors.muted)
         }
-        .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, 92)
+        .padding(.horizontal, 12).padding(.top, 4).padding(.bottom, pageBottom)
         .task(id: "\(page)-\(kind.rawValue)-\(attempt)") {
             font = await PageFonts.shared.descriptor(kind, page: page)
             failed = font == nil

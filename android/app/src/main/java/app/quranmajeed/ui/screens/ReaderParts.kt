@@ -151,23 +151,40 @@ fun AutoScrollBar(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderSettingsSheet(settings: Settings, repeat: Int, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Palette.Page) { ReaderSettingsContent(settings, repeat) }
+}
+
+@Composable
+fun ReaderSettingsContent(settings: Settings, repeat: Int) {
     val app = LocalApp.current
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Palette.Page) {
+    run {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
             Text("Reading settings", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Section("Mushaf reading") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Pill("Book", !settings.pageScroll, { app.user.updateSettings { it.copy(pageScroll = false) } })
+                    Pill("Scroll", settings.pageScroll, { app.user.updateSettings { it.copy(pageScroll = true) } })
+                }
+                Text(
+                    if (settings.pageScroll) "Pages run top to bottom, one after another." else "Swipe sideways, a page at a time, like a printed Quran.",
+                    fontSize = 12.sp, color = Palette.Muted,
+                )
+            }
+            Section("Indo-Pak pages") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(13, 15, 16, 0).forEach { n ->
+                        Pill(if (n == 0) "Flowing" else "$n lines", settings.script == QuranScript.IndoPak && settings.indopakLines == n, {
+                            app.user.updateSettings { it.copy(script = QuranScript.IndoPak, indopakLines = n) }
+                        })
+                    }
+                }
+                Text("Choosing one switches to the Indo-Pak script.", fontSize = 12.sp, color = Palette.Muted)
+            }
             Section("Quran script") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     QuranScript.entries.chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { sc -> Pill(sc.label, settings.script == sc, { app.user.updateSettings { it.copy(script = sc) } }) }
-                        }
-                    }
-                    if (settings.script == QuranScript.IndoPak) {
-                        Text("Indo-Pak mushaf pages", fontSize = 12.sp, color = Palette.Muted, modifier = Modifier.padding(top = 4.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(13 to "13 lines", 15 to "15 lines", 16 to "16 lines", 0 to "Flowing").forEach { (n, label) ->
-                                Pill(label, settings.indopakLines == n, { app.user.updateSettings { it.copy(indopakLines = n) } })
-                            }
                         }
                     }
                     if (settings.script.usesPageFonts) {
@@ -185,16 +202,15 @@ fun ReaderSettingsSheet(settings: Settings, repeat: Int, onDismiss: () -> Unit) 
                     onValueChange = { v -> app.user.updateSettings { it.copy(arabicSize = v) } },
                     valueRange = 20f..40f,
                     steps = 9,
-                    colors = SliderDefaults.colors(thumbColor = Palette.Emerald, activeTrackColor = Palette.Emerald),
+                    colors = SliderDefaults.colors(
+                        thumbColor = Palette.Emerald, activeTrackColor = Palette.Emerald, inactiveTrackColor = Palette.Line,
+                        activeTickColor = Color.White.copy(alpha = 0.6f), inactiveTickColor = Palette.Muted.copy(alpha = 0.4f),
+                    ),
                 )
             }
             Section("Reciter") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Reciter.ALL.chunked(2).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { r -> Pill(r.name, settings.reciter == r, { app.user.updateSettings { it.copy(reciter = r) } }) }
-                        }
-                    }
+                    Reciter.ALL.forEach { r -> Pill(r.name, settings.reciter == r, { app.user.updateSettings { it.copy(reciter = r) } }) }
                 }
             }
             Section("Repeat each ayah") {

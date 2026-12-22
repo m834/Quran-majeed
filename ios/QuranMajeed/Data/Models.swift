@@ -109,6 +109,8 @@ struct ReaderSettings: Codable, Hashable {
     var indopakLines: Int = 15
     /// Auto-scroll speed, 1 (slow) to 10 (fast).
     var scrollSpeed: Int = 3
+    /// Mushaf pages: false = Book (swipe sideways page by page), true = Scroll (pages run top to bottom).
+    var pageScroll: Bool = false
 
     init() {}
 
@@ -123,6 +125,7 @@ struct ReaderSettings: Codable, Hashable {
         accent = try c.decodeIfPresent(AppAccent.self, forKey: .accent) ?? .emerald
         indopakLines = try c.decodeIfPresent(Int.self, forKey: .indopakLines) ?? 15
         scrollSpeed = try c.decodeIfPresent(Int.self, forKey: .scrollSpeed) ?? 3
+        pageScroll = try c.decodeIfPresent(Bool.self, forKey: .pageScroll) ?? false
     }
 }
 

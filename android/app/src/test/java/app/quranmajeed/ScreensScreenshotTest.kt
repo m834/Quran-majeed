@@ -1,5 +1,8 @@
 package app.quranmajeed
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import app.quranmajeed.ui.screens.ReaderSettingsContent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,6 +23,7 @@ import app.quranmajeed.data.MushafLineKind
 import app.quranmajeed.data.PageFonts
 import app.quranmajeed.data.QuranScript
 import app.quranmajeed.data.ReaderTheme
+import app.quranmajeed.ui.screens.ReaderSettingsContent
 import org.junit.Assume.assumeTrue
 import java.io.File
 import app.quranmajeed.ui.LocalApp
@@ -196,6 +200,20 @@ class ScreensScreenshotTest {
     @Test fun indoPak16() { indoPak(16); shot("25-indopak-16-lines") { MushafScreen(293, onBack = {}, onOpenTranslation = { _, _ -> }) } }
 
     @Test fun indoPak16Opening() { indoPak(16); shot("26-indopak-16-p1") { MushafScreen(1, onBack = {}, onOpenTranslation = { _, _ -> }) } }
+
+    @Test fun indoPakScroll() {
+        app.user.updateSettings { it.copy(script = QuranScript.IndoPak, indopakLines = 15, pageScroll = true) }
+        shot("27-indopak-scroll-mode") { MushafScreen(3, onBack = {}, onOpenTranslation = { _, _ -> }) }
+    }
+
+    @Test fun readingSettings() {
+        app.user.updateSettings { it.copy(script = QuranScript.IndoPak, indopakLines = 13, pageScroll = true) }
+        shot("28-reading-settings") {
+            androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.background(Palette.Page).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                ReaderSettingsContent(app.user.settings.value, 1)
+            }
+        }
+    }
 
     @Test fun data() = runBlocking {
         val q = app.quran
