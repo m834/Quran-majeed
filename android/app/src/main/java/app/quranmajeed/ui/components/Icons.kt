@@ -43,6 +43,7 @@ object AppIcons {
     val Lines = icon("lines", "M4 6h16M4 12h10M4 18h13")
     val Book = icon("book", "M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5C17 4 14 4.5 12 6zM12 6v14.5")
     val Settings = icon("settings", "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4")
+    val Palette = icon("palette", "M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.4-9-7.4zM7.5 12.5h.01M9.5 7.5h.01M14.5 7.5h.01M17 11.5h.01", stroke = 2f)
     val Person = icon("person", "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0")
     val Repeat = icon("repeat", "M17 2l3 3-3 3M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3M20 13v2a4 4 0 0 1-4 4H4")
     val Clock = icon("clock", "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z")

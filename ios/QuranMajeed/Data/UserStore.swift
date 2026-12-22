@@ -10,7 +10,12 @@ final class UserStore {
     private(set) var bookmarks: [Bookmark] = []
     private(set) var notes: [Note] = []
     private(set) var lastRead: LastRead?
-    var settings = ReaderSettings() { didSet { save() } }
+    var settings = ReaderSettings() {
+        didSet {
+            if settings.accent != oldValue.accent { AppTheme.shared.accent = AccentColors.of(settings.accent) }
+            save()
+        }
+    }
 
     private struct Snapshot: Codable {
         var bookmarks: [Bookmark]
@@ -32,6 +37,7 @@ final class UserStore {
             lastRead = snap.lastRead
             settings = snap.settings
         }
+        AppTheme.shared.accent = AccentColors.of(settings.accent)
     }
 
     var reciter: Reciter { Reciter.byId(settings.reciterId) }

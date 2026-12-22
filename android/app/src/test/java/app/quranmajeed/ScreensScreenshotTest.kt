@@ -8,6 +8,14 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import app.quranmajeed.data.ArabicText
 import app.quranmajeed.data.LastRead
+import app.quranmajeed.data.AppAccent
+import app.quranmajeed.ui.theme.Palette
+import app.quranmajeed.ui.screens.AppearanceSections
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.unit.dp
 import app.quranmajeed.data.MushafLineKind
 import app.quranmajeed.data.PageFonts
 import app.quranmajeed.data.QuranScript
@@ -53,7 +61,7 @@ class ScreensScreenshotTest {
     }
 
     private fun shot(name: String, content: @Composable () -> Unit) {
-        compose.setContent { QuranTheme { CompositionLocalProvider(LocalApp provides app) { content() } } }
+        compose.setContent { QuranTheme(app.user.settings.value.accent) { CompositionLocalProvider(LocalApp provides app) { content() } } }
         // Screens load from the database off the main thread; give them time to settle.
         repeat(15) {
             Thread.sleep(150)
@@ -151,6 +159,32 @@ class ScreensScreenshotTest {
         assumeTrue(seedPageFonts(586, 587))
         script(QuranScript.Mushaf)
         shot("16-mushaf-exact-p586") { MushafScreen(586, onBack = {}, onOpenTranslation = { _, _ -> }) }
+    }
+
+    private fun accent(a: AppAccent, theme: ReaderTheme = ReaderTheme.Paper) {
+        app.user.updateSettings { it.copy(accent = a, theme = theme) }
+        app.user.setLastRead(LastRead(18, 10, 294))
+    }
+
+    @Test fun hubRoyal() { accent(AppAccent.Royal); shot("17-hub-royal") { HubScreen(onOpenQuran = {}, onContinue = { _, _ -> }) } }
+
+    @Test fun hubMaroon() { accent(AppAccent.Maroon); shot("18-hub-maroon") { HubScreen(onOpenQuran = {}, onContinue = { _, _ -> }) } }
+
+    @Test fun homeAmethyst() { accent(AppAccent.Amethyst); shot("19-home-amethyst") { QuranShell(nav) } }
+
+    @Test fun readerTealMint() { accent(AppAccent.Teal, ReaderTheme.Mint); shot("20-reader-teal-mint") { SurahReaderScreen(1, 1, onBack = {}, onOpenMushaf = {}) } }
+
+    @Test fun readerMidnight() { accent(AppAccent.Charcoal, ReaderTheme.Midnight); shot("21-reader-midnight") { SurahReaderScreen(36, 1, onBack = {}, onOpenMushaf = {}) } }
+
+    @Test fun appearancePicker() {
+        accent(AppAccent.Teal)
+        shot("22-appearance") {
+            val settings by app.user.settings.collectAsState()
+            androidx.compose.foundation.layout.Column(
+                androidx.compose.ui.Modifier.background(Palette.Page).padding(20.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(18.dp),
+            ) { AppearanceSections(settings) }
+        }
     }
 
     @Test fun data() = runBlocking {

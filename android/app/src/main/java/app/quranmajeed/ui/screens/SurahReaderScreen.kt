@@ -140,7 +140,7 @@ fun SurahReaderScreen(surahId: Int, startAyah: Int, onBack: () -> Unit, onOpenMu
                         AyahCard(
                             a, colors, settings.arabicSize, settings.translation, playing,
                             script = settings.script, pageKind = pageKind, glyphs = glyphs[a.id],
-                            night = settings.theme == ReaderTheme.Night,
+                            night = settings.theme.isDark,
                             bookmarked = bookmarks.any { it.surah == a.surah && it.ayah == a.ayah },
                             hasNote = notes.any { it.surah == a.surah && it.ayah == a.ayah },
                             onPlay = { surah?.let { app.player.play(it.id, a.ayah, it.ayahCount, settings.reciter) } },

@@ -76,15 +76,19 @@ struct Segmented: View {
 struct Pill: View {
     let label: String
     let selected: Bool
+    var swatch: Color? = nil
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Text(label).font(.system(size: 13, weight: .semibold))
+            HStack(spacing: 8) {
+                if let swatch { Circle().fill(swatch).frame(width: 20, height: 20).overlay(Circle().stroke(Palette.ink.opacity(0.25))) }
+                Text(label).font(.system(size: 13, weight: .semibold))
+            }
                 .foregroundStyle(selected ? .white : Palette.ink)
-                .padding(.horizontal, 14).frame(height: 36)
-                .background(selected ? Palette.ink : Palette.page, in: Capsule())
-                .overlay(Capsule().stroke(selected ? Palette.ink : Palette.border, lineWidth: 1))
+                .padding(.leading, swatch == nil ? 14 : 8).padding(.trailing, 14).frame(height: 36)
+                .background(selected ? Palette.emerald : Palette.page, in: Capsule())
+                .overlay(Capsule().stroke(selected ? Palette.emerald : Palette.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])

@@ -1,5 +1,7 @@
 package app.quranmajeed.ui.screens
 
+import androidx.compose.runtime.setValue
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -113,6 +115,9 @@ fun HubScreen(onOpenQuran: () -> Unit, onContinue: (surah: Int, ayah: Int) -> Un
     val app = LocalApp.current
     val last by app.user.lastRead.collectAsState()
     val surahs by androidx.compose.runtime.produceState(emptyList<Surah>()) { value = app.quran.surahs() }
+    val settings by app.user.settings.collectAsState()
+    var showAppearance by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    if (showAppearance) AppearanceSheet(settings) { showAppearance = false }
 
     Box(Modifier.fillMaxSize().background(Palette.Paper)) {
         StarPattern(Modifier.fillMaxWidth().height(380.dp))
@@ -129,6 +134,12 @@ fun HubScreen(onOpenQuran: () -> Unit, onContinue: (surah: Int, ayah: Int) -> Un
                     Text("Assalamu alaikum", fontSize = 13.sp, color = Palette.Muted, fontWeight = FontWeight.Medium)
                     Text("Quran Majeed", fontSize = 28.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.4).sp)
                 }
+                Box(
+                    Modifier.size(44.dp).clip(CircleShape).background(Palette.Page).border(1.dp, Palette.Line, CircleShape)
+                        .clickable(onClickLabel = "Appearance") { showAppearance = true },
+                    contentAlignment = Alignment.Center,
+                ) { Icon(AppIcons.Palette, contentDescription = "Appearance", tint = Palette.Emerald, modifier = Modifier.size(20.dp)) }
+                Box(Modifier.width(10.dp))
                 Box(
                     Modifier.size(44.dp).clip(CircleShape).background(Palette.Page).border(1.dp, Palette.Line, CircleShape),
                     contentAlignment = Alignment.Center,

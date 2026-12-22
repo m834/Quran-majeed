@@ -9,6 +9,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import app.quranmajeed.ui.AppNavigation
 import app.quranmajeed.ui.theme.QuranTheme
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,7 +22,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val app = application as QuranApp
         setContent {
-            QuranTheme { AppNavigation(app) }
+            val settings by app.user.settings.collectAsState()
+            QuranTheme(settings.accent) { AppNavigation(app) }
         }
     }
 }

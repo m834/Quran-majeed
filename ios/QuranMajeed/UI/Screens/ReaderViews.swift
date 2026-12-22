@@ -132,7 +132,7 @@ private struct AyahCard: View {
             Group {
                 if let kind = user.settings.script.pageFontKind, let glyphs, !glyphs.isEmpty {
                     PageGlyphAyahText(ayah: ayah, glyphs: glyphs, kind: kind, size: user.settings.arabicSize,
-                                      colors: colors, night: user.settings.theme == .night)
+                                      colors: colors, night: user.settings.theme.isDark)
                 } else {
                     Text(ayahText(ayah, user.settings.script))
                         .font(AppFont.forScript(user.settings.script, user.settings.arabicSize))
@@ -216,11 +216,7 @@ struct ReaderSettingsSheet: View {
                         }
                     }
                 }
-                section("Theme") {
-                    HStack(spacing: 8) {
-                        ForEach(ReaderTheme.allCases) { t in Pill(label: t.rawValue, selected: user.settings.theme == t) { user.settings.theme = t } }
-                    }
-                }
+                AppearanceSections()
                 section("Arabic text size · \(Int(user.settings.arabicSize))") {
                     Slider(value: $user.settings.arabicSize, in: 20...40, step: 2)
                 }
@@ -245,6 +241,62 @@ struct ReaderSettingsSheet: View {
             Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted)
             content()
         }
+    }
+}
+
+/// App colour and reading background, shared by the reader settings and the hub's appearance sheet.
+struct AppearanceSections: View {
+    @Environment(UserStore.self) private var user
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("App colour · \(user.settings.accent.rawValue)").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted)
+                HStack(spacing: 12) {
+                    ForEach(AppAccent.allCases) { a in
+                        let c = AccentColors.of(a)
+                        let on = user.settings.accent == a
+                        Button { user.settings.accent = a } label: {
+                            Circle().fill(LinearGradient(colors: [c.primary, c.dark], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                .overlay(alignment: .bottomTrailing) { Circle().fill(c.goldLight).frame(width: 9, height: 9).padding(5) }
+                                .padding(on ? 4 : 0)
+                                .frame(width: 40, height: 40)
+                                .overlay(Circle().stroke(on ? Palette.ink : Palette.line, lineWidth: on ? 2 : 1))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(a.rawValue)
+                        .accessibilityAddTraits(on ? .isSelected : [])
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Reading background").font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.muted)
+                HStack(spacing: 8) {
+                    ForEach(ReaderTheme.allCases.prefix(3)) { t in
+                        Pill(label: t.rawValue, selected: user.settings.theme == t, swatch: ReaderColors.of(t).page) { user.settings.theme = t }
+                    }
+                }
+                HStack(spacing: 8) {
+                    ForEach(ReaderTheme.allCases.suffix(2)) { t in
+                        Pill(label: t.rawValue, selected: user.settings.theme == t, swatch: ReaderColors.of(t).page) { user.settings.theme = t }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The appearance sheet opened from the hub.
+struct AppearanceSheet: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("Appearance").font(.system(size: 18, weight: .bold))
+                AppearanceSections()
+            }
+            .padding(20)
+        }
+        .background(Palette.page)
     }
 }
 
@@ -357,7 +409,7 @@ private struct ExactPage: View {
                 if let font {
                     let reciting = player.active ? layout.lines.lazy.flatMap(\.glyphs).first { $0.surah == player.surah && $0.ayah == player.ayah }?.ayahId : nil
                     QcfPageView(layout: layout, font: font, colors: colors, selectedAyahId: selected?.id, recitingAyahId: reciting,
-                                nightTajweed: kind == .tajweed && user.settings.theme == .night) { g in
+                                nightTajweed: kind == .tajweed && user.settings.theme.isDark) { g in
                         selected = selected?.id == g.ayahId ? nil : quran.ayah(surah: g.surah, ayah: g.ayah)
                     }
                 } else if failed {

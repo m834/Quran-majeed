@@ -130,7 +130,7 @@ fun MushafScreen(startPage: Int, onBack: () -> Unit, onOpenTranslation: (surah: 
                             ExactPage(
                                 page = index + 1, kind = pageKind, colors = colors, surahs = surahs,
                                 selectedId = selected?.id, reciting = reciting,
-                                nightTajweed = pageKind == PageFonts.Kind.Tajweed && settings.theme == ReaderTheme.Night,
+                                nightTajweed = pageKind == PageFonts.Kind.Tajweed && settings.theme.isDark,
                                 onSelect = { g ->
                                     if (selected?.id == g.ayahId) selected = null
                                     else scope.launch { selected = app.quran.ayah(g.surah, g.ayah) }

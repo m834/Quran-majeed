@@ -66,7 +66,14 @@ struct LastRead: Codable, Hashable {
 }
 
 enum ReaderTheme: String, Codable, CaseIterable, Identifiable {
-    case paper = "Paper", sepia = "Sepia", night = "Night"
+    case paper = "Paper", sepia = "Sepia", mint = "Mint", night = "Night", midnight = "Midnight"
+    var id: String { rawValue }
+    var isDark: Bool { self == .night || self == .midnight }
+}
+
+/// The app's colour: actions, cards and highlights. Gold ornaments adapt to each.
+enum AppAccent: String, Codable, CaseIterable, Identifiable {
+    case emerald = "Emerald", royal = "Royal blue", maroon = "Maroon", teal = "Teal", amethyst = "Amethyst", charcoal = "Charcoal"
     var id: String { rawValue }
 }
 
@@ -97,6 +104,7 @@ struct ReaderSettings: Codable, Hashable {
     var translation: TranslationMode = .both
     var reciterId: String = Reciter.all[0].id
     var script: QuranScript = .uthmani
+    var accent: AppAccent = .emerald
 
     init() {}
 
@@ -108,6 +116,7 @@ struct ReaderSettings: Codable, Hashable {
         translation = try c.decodeIfPresent(TranslationMode.self, forKey: .translation) ?? .both
         reciterId = try c.decodeIfPresent(String.self, forKey: .reciterId) ?? Reciter.all[0].id
         script = try c.decodeIfPresent(QuranScript.self, forKey: .script) ?? .uthmani
+        accent = try c.decodeIfPresent(AppAccent.self, forKey: .accent) ?? .emerald
     }
 }
 

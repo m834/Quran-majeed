@@ -16,7 +16,8 @@ Phase 1 is the Quran core; prayer times, qibla, tasbih, zakat and duas follow.
 | Recitation: 4 reciters, follows along, repeat each ayah 1/3/5/7x | yes | yes |
 | Bookmarks (folders), notes, last-read position | yes | yes |
 | Search: Arabic without vowel marks, English, Urdu, or `2:255` | yes | yes |
-| Paper, sepia and night reading themes; Arabic text size | yes | yes |
+| Six app colours (emerald, royal blue, maroon, teal, amethyst, charcoal) | yes | yes |
+| Reading backgrounds: paper, sepia, mint, night, midnight; Arabic text size | yes | yes |
 | Floating glass tab bar, Rub el Hizb pattern, emerald and gold look | yes | yes |
 | Works offline (text, translations, search); audio streams | yes | yes |
 | Tafsir | not yet: needs Quran Foundation API credentials | not yet |

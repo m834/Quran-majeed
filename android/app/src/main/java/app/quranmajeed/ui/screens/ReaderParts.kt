@@ -38,7 +38,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.quranmajeed.audio.PlaybackState
+import app.quranmajeed.data.AppAccent
 import app.quranmajeed.data.QuranScript
+import app.quranmajeed.ui.theme.accentColors
+import app.quranmajeed.ui.theme.readerColors
+import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import app.quranmajeed.data.ReaderTheme
 import app.quranmajeed.data.Reciter
 import app.quranmajeed.data.Settings
@@ -124,13 +132,7 @@ fun ReaderSettingsSheet(settings: Settings, repeat: Int, onDismiss: () -> Unit) 
                     }
                 }
             }
-            Section("Theme") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ReaderTheme.entries.forEach { t ->
-                        Pill(t.name, settings.theme == t, { app.user.updateSettings { it.copy(theme = t) } })
-                    }
-                }
-            }
+            AppearanceSections(settings)
             Section("Arabic text size · ${settings.arabicSize.toInt()}") {
                 Slider(
                     value = settings.arabicSize,
@@ -154,6 +156,58 @@ fun ReaderSettingsSheet(settings: Settings, repeat: Int, onDismiss: () -> Unit) 
                     listOf(1, 3, 5, 7).forEach { n -> Pill(if (n == 1) "Off" else "${n}x", repeat == n, { app.player.setRepeat(n) }) }
                 }
             }
+        }
+    }
+}
+
+/** App colour and reading background, shared by the reader settings and the hub's appearance sheet. */
+@Composable
+fun AppearanceSections(settings: Settings) {
+    val app = LocalApp.current
+    Section("App colour · ${settings.accent.label}") {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AppAccent.entries.forEach { a ->
+                val c = accentColors(a)
+                val on = settings.accent == a
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .border(if (on) 2.dp else 1.dp, if (on) Palette.Ink else Palette.Line, CircleShape)
+                        .padding(if (on) 4.dp else 0.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(c.primary, c.dark)))
+                        .semantics { contentDescription = a.label; selected = on }
+                        .clickable(role = Role.RadioButton) { app.user.updateSettings { it.copy(accent = a) } },
+                    contentAlignment = Alignment.BottomEnd,
+                ) {
+                    Box(Modifier.padding(5.dp).size(9.dp).clip(CircleShape).background(c.goldLight))
+                }
+            }
+        }
+    }
+    Section("Reading background") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ReaderTheme.entries.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { t ->
+                        val rc = readerColors(t)
+                        Pill(t.name, settings.theme == t, { app.user.updateSettings { it.copy(theme = t) } }, leading = rc.page, leadingEdge = rc.ink)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The appearance sheet opened from the hub. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppearanceSheet(settings: Settings, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Palette.Page) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Text("Appearance", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            AppearanceSections(settings)
         }
     }
 }

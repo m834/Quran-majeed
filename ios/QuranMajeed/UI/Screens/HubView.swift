@@ -40,6 +40,7 @@ struct HubView: View {
     @Binding var path: NavigationPath
     @Environment(UserStore.self) private var user
     @Environment(\.quran) private var quran
+    @State private var showAppearance = false
 
     private let tiles: [(String, String, Bool)] = [
         ("Prayer times", "clock", false), ("Qibla", "safari", true), ("Tasbih", "circle.hexagongrid", true),
@@ -58,6 +59,13 @@ struct HubView: View {
                             ScreenTitle(text: "Quran Majeed")
                         }
                         Spacer()
+                        Button { showAppearance = true } label: {
+                            Image(systemName: "paintpalette").font(.system(size: 18)).foregroundStyle(Palette.emerald)
+                                .frame(width: 44, height: 44)
+                                .background(Palette.page, in: Circle()).overlay(Circle().stroke(Palette.line))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Appearance")
                         Image(systemName: "person").font(.system(size: 18)).foregroundStyle(Palette.ink)
                             .frame(width: 44, height: 44)
                             .background(Palette.page, in: Circle()).overlay(Circle().stroke(Palette.line))
@@ -91,6 +99,7 @@ struct HubView: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $showAppearance) { AppearanceSheet().presentationDetents([.medium]) }
     }
 
     private var quranCard: some View {

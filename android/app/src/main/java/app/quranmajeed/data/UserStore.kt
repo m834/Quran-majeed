@@ -14,7 +14,10 @@ data class Note(val surah: Int, val ayah: Int, val text: String, val updatedAt: 
 
 data class LastRead(val surah: Int, val ayah: Int, val page: Int)
 
-enum class ReaderTheme { Paper, Sepia, Night }
+enum class ReaderTheme(val isDark: Boolean = false) { Paper, Sepia, Mint, Night(true), Midnight(true) }
+
+/** The app's colour: actions, cards and highlights. Gold ornaments adapt to each. */
+enum class AppAccent(val label: String) { Emerald("Emerald"), Royal("Royal blue"), Maroon("Maroon"), Teal("Teal"), Amethyst("Amethyst"), Charcoal("Charcoal") }
 
 enum class TranslationMode { English, Urdu, Both, None }
 
@@ -34,6 +37,7 @@ data class Settings(
     val theme: ReaderTheme = ReaderTheme.Paper,
     val arabicSize: Float = 26f,
     val script: QuranScript = QuranScript.Uthmani,
+    val accent: AppAccent = AppAccent.Emerald,
     val translation: TranslationMode = TranslationMode.Both,
     val reciter: Reciter = Reciter.ALL.first(),
 )
@@ -121,6 +125,7 @@ class UserStore(context: Context) {
             .putString("theme", s.theme.name)
             .putFloat("arabic_size", s.arabicSize)
             .putString("script", s.script.name)
+            .putString("accent", s.accent.name)
             .putString("translation", s.translation.name)
             .putString("reciter", s.reciter.id)
             .apply()
@@ -143,6 +148,7 @@ class UserStore(context: Context) {
     private fun loadSettings() = Settings(
         theme = prefs.getString("theme", null)?.let { runCatching { ReaderTheme.valueOf(it) }.getOrNull() } ?: ReaderTheme.Paper,
         arabicSize = prefs.getFloat("arabic_size", 26f),
+        accent = prefs.getString("accent", null)?.let { runCatching { AppAccent.valueOf(it) }.getOrNull() } ?: AppAccent.Emerald,
         script = prefs.getString("script", null)?.let { runCatching { QuranScript.valueOf(it) }.getOrNull() } ?: QuranScript.Uthmani,
         translation = prefs.getString("translation", null)?.let { runCatching { TranslationMode.valueOf(it) }.getOrNull() }
             ?: TranslationMode.Both,

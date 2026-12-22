@@ -103,20 +103,33 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
     }
 }
 
-/** Pill-shaped filter chip; dark when selected. */
+/** Pill-shaped filter chip, filled with the app colour when selected; [leading] adds a colour dot. */
 @Composable
-fun Pill(label: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
+fun Pill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leading: Color? = null,
+    leadingEdge: Color = Palette.Border,
+) {
+    Row(
         modifier
             .height(36.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(if (selected) Palette.Ink else Palette.Page)
-            .border(1.dp, if (selected) Palette.Ink else Palette.Border, RoundedCornerShape(18.dp))
+            .background(if (selected) Palette.Emerald else Palette.Page)
+            .border(1.dp, if (selected) Palette.Emerald else Palette.Border, RoundedCornerShape(18.dp))
             .semantics { this.selected = selected }
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
+            .padding(start = if (leading != null) 8.dp else 14.dp, end = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (leading != null) {
+            Box(
+                Modifier.padding(end = 8.dp).size(20.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(leading).border(1.dp, leadingEdge.copy(alpha = 0.35f), androidx.compose.foundation.shape.CircleShape),
+            )
+        }
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = if (selected) Color.White else Palette.Ink)
     }
 }
