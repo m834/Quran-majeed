@@ -28,6 +28,7 @@ interface QuranNav {
     fun openPage(page: Int)
     fun backToHub()
     fun openProgress()
+    fun openHifz()
 }
 
 private val tabs = listOf(

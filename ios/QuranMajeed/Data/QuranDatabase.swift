@@ -35,6 +35,8 @@ final class QuranDatabase {
 
     func ayah(id: Int) -> Ayah? { ayahs(where: "a.id = ?", [id]).first }
 
+    func ayahs(between first: Int, and last: Int) -> [Ayah] { ayahs(where: "a.id BETWEEN ? AND ?", [first, last]) }
+
     func ayah(surah: Int, ayah: Int) -> Ayah? { ayahs(where: "a.surah = ? AND a.ayah = ?", [surah, ayah]).first }
 
     /// Full-text search over Arabic (marks ignored), English and Urdu, plus "2:255" style references.

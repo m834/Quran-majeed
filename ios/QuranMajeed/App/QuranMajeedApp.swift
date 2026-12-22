@@ -7,6 +7,7 @@ struct QuranMajeedApp: App {
     @State private var player = RecitationPlayer()
     @State private var reading = ReadingLog()
     @State private var reminders = Reminders()
+    @State private var hifz = HifzStore()
 
     var body: some Scene {
         WindowGroup {
@@ -15,6 +16,7 @@ struct QuranMajeedApp: App {
                 .environment(player)
                 .environment(reading)
                 .environment(reminders)
+                .environment(hifz)
                 .environment(\.quran, quran)
                 .tint(Palette.emerald)
         }
@@ -44,6 +46,8 @@ enum Route: Hashable {
     case surah(Int, ayah: Int)
     case mushaf(page: Int)
     case progress
+    case hifz
+    case hifzSession(HifzPart, surah: Int, from: Int, to: Int)
 }
 
 struct RootView: View {
@@ -64,6 +68,8 @@ struct RootView: View {
                         case let .surah(s, a): SurahReaderView(surahId: s, startAyah: a, path: $path)
                         case let .mushaf(p): MushafView(startPage: p, path: $path)
                         case .progress: ProgressScreen(path: $path)
+                        case .hifz: HifzView(path: $path)
+                        case let .hifzSession(part, s, f, t): HifzSessionView(part: part, surah: s, fromAyah: f, toAyah: t)
                         }
                     }
             }

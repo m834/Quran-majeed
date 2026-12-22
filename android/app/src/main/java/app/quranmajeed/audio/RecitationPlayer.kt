@@ -20,6 +20,8 @@ data class PlaybackState(
     val repeatEach: Int = 1,
     val reciter: Reciter = Reciter.ALL.first(),
     val error: String? = null,
+    val loop: Boolean = false,
+    val firstAyah: Int = 1,
 ) {
     val active: Boolean get() = surah != 0
 }
@@ -64,13 +66,19 @@ class RecitationPlayer(context: Context) {
     }
 
     /** Start [surah] at [fromAyah] and continue to the end of the surah. */
-    fun play(surah: Int, fromAyah: Int, ayahCount: Int, reciter: Reciter, repeatEach: Int = _state.value.repeatEach) {
+    fun play(surah: Int, fromAyah: Int, ayahCount: Int, reciter: Reciter, repeatEach: Int = _state.value.repeatEach) =
+        playRange(surah, fromAyah, ayahCount, reciter, repeatEach, loop = false)
+
+    /** Play ayahs [fromAyah]..[toAyah], each [repeatEach] times; with [loop], start the passage again at the end (hifz). */
+    fun playRange(surah: Int, fromAyah: Int, toAyah: Int, reciter: Reciter, repeatEach: Int, loop: Boolean) {
+        val ayahCount = toAyah
+        player.repeatMode = if (loop) Player.REPEAT_MODE_ALL else Player.REPEAT_MODE_OFF
         val items = buildList {
             for (a in fromAyah..ayahCount) repeat(repeatEach) { r ->
                 add(MediaItem.Builder().setMediaId("$surah:$a#$r").setUri(reciter.ayahUrl(surah, a)).build())
             }
         }
-        _state.value = PlaybackState(surah, fromAyah, ayahCount, true, true, repeatEach, reciter)
+        _state.value = PlaybackState(surah, fromAyah, ayahCount, true, true, repeatEach, reciter, loop = loop, firstAyah = if (loop) fromAyah else 1)
         player.setMediaItems(items)
         player.prepare()
         player.play()
@@ -91,7 +99,7 @@ class RecitationPlayer(context: Context) {
     private fun jump(delta: Int) {
         val s = _state.value
         if (!s.active) return
-        val target = (s.ayah + delta).coerceIn(1, s.lastAyah)
+        val target = (s.ayah + delta).coerceIn(s.firstAyah, s.lastAyah)
         val index = (0 until player.mediaItemCount).firstOrNull {
             player.getMediaItemAt(it).mediaId.startsWith("${s.surah}:$target#")
         } ?: return
@@ -102,7 +110,7 @@ class RecitationPlayer(context: Context) {
     fun setRepeat(times: Int) {
         val s = _state.value
         _state.value = s.copy(repeatEach = times)
-        if (s.active) play(s.surah, s.ayah, s.lastAyah, s.reciter, times)
+        if (s.active) playRange(s.surah, if (s.loop) s.firstAyah else s.ayah, s.lastAyah, s.reciter, times, s.loop)
     }
 
     fun stop() {

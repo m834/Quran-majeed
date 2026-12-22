@@ -73,6 +73,7 @@ struct QuranHomeView: View {
                     ScreenTitle(text: "Quran Majeed")
                     continueCard.padding(.top, 22)
                     TodayCard { path.append(Route.progress) }.padding(.top, 14)
+                    HifzCard { path.append(Route.hifz) }.padding(.top, 14)
                     HStack(spacing: 10) {
                         ForEach(quick, id: \.self) { id in
                             let s = quran.surah(id)

@@ -45,6 +45,7 @@ object AppIcons {
     val Settings = icon("settings", "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4")
     val AutoScroll = icon("autoscroll", "M7 5l5 5 5-5M7 12l5 5 5-5M5 21h14")
     val Flame = icon("flame", "M12 22c4 0 7-2.8 7-6.8 0-3.4-2.3-5.6-3.6-7.6-.3 1.7-1.1 3-2.4 3.6.4-3.4-1.3-6.6-4.5-9.2.2 3.2-1.5 5.5-3 7.3C4.3 11 3 12.7 3 15.2 3 19.2 6 22 10 22h2z", filled = true)
+    val Check = icon("check", "M5 12.5l4.5 4.5L19 7.5", stroke = 2.4f)
     val Minus = icon("minus", "M6 12h12")
     val Plus = icon("plus", "M12 6v12M6 12h12")
     val Palette = icon("palette", "M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-.5-.2-.8-.5-1.2-.3-.3-.5-.7-.5-1.2 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5c0-4-4-7.4-9-7.4zM7.5 12.5h.01M9.5 7.5h.01M14.5 7.5h.01M17 11.5h.01", stroke = 2f)

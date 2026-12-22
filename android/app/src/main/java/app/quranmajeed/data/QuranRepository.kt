@@ -116,6 +116,9 @@ class QuranRepository(private val context: Context) {
             arrayOf(lines.toString(), page.toString(), lines.toString(), page.toString()),
         )
 
+    suspend fun ayahsBetween(firstId: Int, lastId: Int): List<Ayah> =
+        queryAyahs("a.id BETWEEN ? AND ?", arrayOf(firstId.toString(), lastId.toString()))
+
     suspend fun ayahById(id: Int): Ayah? = queryAyahs("a.id = ?", arrayOf(id.toString())).firstOrNull()
 
     suspend fun ayah(surah: Int, ayah: Int): Ayah? =

@@ -1,6 +1,12 @@
 package app.quranmajeed
 
 import app.quranmajeed.data.DayStats
+import app.quranmajeed.data.Grade
+import app.quranmajeed.data.HifzPart
+import app.quranmajeed.data.HifzStore
+import app.quranmajeed.ui.screens.HifzScreen
+import app.quranmajeed.ui.screens.HifzSessionScreen
+import app.quranmajeed.ui.screens.firstLetters
 import app.quranmajeed.reminders.ReminderKind
 import app.quranmajeed.reminders.ReminderReceiver
 import app.quranmajeed.reminders.Reminders
@@ -72,6 +78,7 @@ class ScreensScreenshotTest {
         override fun openPage(page: Int) = Unit
         override fun backToHub() = Unit
         override fun openProgress() = Unit
+        override fun openHifz() = Unit
     }
 
     private fun shot(name: String, content: @Composable () -> Unit) {
@@ -282,6 +289,50 @@ class ScreensScreenshotTest {
         app.reading.addSeconds(6 * 60)
         ReminderReceiver().onReceive(app, fire)
         assertEquals(0, nm.allNotifications.size)
+    }
+
+    @Test fun hifzSchedule() = runBlocking {
+        var day = java.time.LocalDate.of(2026, 12, 1)
+        val store = HifzStore(app, app.quran) { day }
+        store.endPlan()
+        val first = app.quran.ayah(78, 1)!!.id
+        val last = app.quran.ayah(114, 6)!!.id
+        store.startPlan("Juz 30", first, last, 5, lastSurahFirst = true)
+        val lesson = store.state.value.sabaq!!
+        assertEquals(114 to (1..5), lesson.surah to (lesson.fromAyah..lesson.toAyah))
+        store.learn(lesson)
+        day = day.plusDays(1); store.refresh()
+        // The rest of An-Nas, then Al-Falaq; yesterday's lesson is due for sabqi.
+        assertEquals(114 to 6, store.state.value.sabaq!!.surah to store.state.value.sabaq!!.fromAyah)
+        val review = store.state.value.sabqi.single()
+        assertEquals(1..5, review.fromAyah..review.toAyah)
+        store.grade(review, Grade.Good)
+        assertTrue(review.key in store.state.value.doneToday)
+        day = day.plusDays(1); store.refresh()
+        assertTrue("Good pushes the next review two days out", store.state.value.sabqi.isEmpty())
+        day = day.plusDays(40); store.refresh()
+        assertEquals(1, store.state.value.manzil.size)
+        assertEquals(2, HifzStore.nextInterval(1, Grade.Good))
+        assertEquals(1, HifzStore.nextInterval(8, Grade.Forgot))
+        assertEquals("بِ  ٱ", firstLetters("بِسۡمِ ٱللَّهِ"))
+    }
+
+    private suspend fun seedHifz() {
+        val store = app.hifz
+        store.endPlan()
+        val juz30 = app.quran.ayah(78, 1)!!.id to app.quran.ayah(114, 6)!!.id
+        store.addMemorised(app.quran.ayahsOfSurah(112) + app.quran.ayahsOfSurah(113) + app.quran.ayahsOfSurah(114) + app.quran.ayahsOfSurah(1))
+        store.startPlan("Juz 30, short surahs first", juz30.first, juz30.second, 5, lastSurahFirst = true)
+    }
+
+    @Test fun hifzHome() {
+        runBlocking { seedHifz() }
+        shot("32-hifz") { HifzScreen(onBack = {}, onPractise = {}) }
+    }
+
+    @Test fun hifzSession() {
+        runBlocking { seedHifz() }
+        shot("33-hifz-session") { HifzSessionScreen(HifzPart.Sabaq, 111, 1, 5, onDone = {}, startHidden = 1) }
     }
 
     @Test fun streaks() {

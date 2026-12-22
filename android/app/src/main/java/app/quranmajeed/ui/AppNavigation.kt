@@ -1,5 +1,9 @@
 package app.quranmajeed.ui
 
+import app.quranmajeed.data.HifzPart
+import app.quranmajeed.data.Passage
+import app.quranmajeed.ui.screens.HifzScreen
+import app.quranmajeed.ui.screens.HifzSessionScreen
 import app.quranmajeed.ui.screens.ProgressScreen
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,6 +34,9 @@ private object Routes {
     const val READ = "read/{surah}/{ayah}"
     const val MUSHAF = "mushaf/{page}"
     const val PROGRESS = "progress"
+    const val HIFZ = "hifz"
+    const val HIFZ_SESSION = "hifz/{part}/{surah}/{from}/{to}"
+    fun hifzSession(p: Passage) = "hifz/${p.part.name}/${p.surah}/${p.fromAyah}/${p.toAyah}"
     fun read(surah: Int, ayah: Int) = "read/$surah/$ayah"
     fun mushaf(page: Int) = "mushaf/$page"
 }
@@ -67,6 +74,22 @@ fun AppNavigation(app: QuranApp, openRequest: String? = null, onOpenHandled: () 
                     onOpenProgress = { nav.navigate(Routes.PROGRESS) },
                 )
             }
+            composable(Routes.HIFZ) {
+                HifzScreen(onBack = { nav.popBackStack() }, onPractise = { p -> nav.navigate(Routes.hifzSession(p)) })
+            }
+            composable(
+                Routes.HIFZ_SESSION,
+                listOf(
+                    navArgument("part") { type = NavType.StringType }, navArgument("surah") { type = NavType.IntType },
+                    navArgument("from") { type = NavType.IntType }, navArgument("to") { type = NavType.IntType },
+                ),
+            ) { entry ->
+                val a = entry.arguments!!
+                HifzSessionScreen(
+                    HifzPart.valueOf(a.getString("part")!!), a.getInt("surah"), a.getInt("from"), a.getInt("to"),
+                    onDone = { nav.popBackStack() },
+                )
+            }
             composable(Routes.PROGRESS) {
                 ProgressScreen(onBack = { nav.popBackStack() }, onOpenPage = { p -> nav.navigate(Routes.mushaf(p)) })
             }
@@ -98,4 +121,5 @@ private class NavQuran(private val nav: NavHostController) : QuranNav {
     override fun openPage(page: Int) = nav.navigate(Routes.mushaf(page))
     override fun backToHub() { nav.popBackStack(Routes.HUB, inclusive = false) }
     override fun openProgress() = nav.navigate(Routes.PROGRESS)
+    override fun openHifz() = nav.navigate(Routes.HIFZ)
 }

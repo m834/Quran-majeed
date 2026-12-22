@@ -13,6 +13,9 @@ final class RecitationPlayer {
     private(set) var error: String?
     private(set) var reciter = Reciter.all[0]
     private(set) var repeatEach = 1
+    /// Hifz: the passage starts again when it ends.
+    private(set) var loop = false
+    private(set) var firstAyah = 1
 
     var active: Bool { surah != 0 }
 
@@ -34,9 +37,16 @@ final class RecitationPlayer {
     }
 
     func play(surah: Int, from ayah: Int, ayahCount: Int, reciter: Reciter, repeatEach: Int? = nil) {
+        playRange(surah: surah, from: ayah, to: ayahCount, reciter: reciter, repeatEach: repeatEach ?? self.repeatEach, loop: false)
+    }
+
+    /// Plays ayahs `from`...`to`, each `repeatEach` times; with `loop`, starts the passage again at the end.
+    func playRange(surah: Int, from ayah: Int, to ayahCount: Int, reciter: Reciter, repeatEach: Int, loop: Bool) {
+        self.loop = loop
+        self.firstAyah = loop ? ayah : 1
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
         try? AVAudioSession.sharedInstance().setActive(true)
-        let times = repeatEach ?? self.repeatEach
+        let times = repeatEach
         self.surah = surah
         self.ayah = ayah
         self.lastAyah = ayahCount
@@ -67,7 +77,7 @@ final class RecitationPlayer {
 
     func setRepeat(_ times: Int) {
         repeatEach = times
-        if active { play(surah: surah, from: ayah, ayahCount: lastAyah, reciter: reciter, repeatEach: times) }
+        if active { playRange(surah: surah, from: loop ? firstAyah : ayah, to: lastAyah, reciter: reciter, repeatEach: times, loop: loop) }
     }
 
     func stop() {
@@ -77,17 +87,24 @@ final class RecitationPlayer {
         surah = 0
         ayah = 0
         playing = false
+        loop = false
     }
 
     private func jump(_ delta: Int) {
         guard active else { return }
-        let target = min(max(ayah + delta, 1), lastAyah)
-        play(surah: surah, from: target, ayahCount: lastAyah, reciter: reciter)
+        let target = min(max(ayah + delta, firstAyah), lastAyah)
+        let start = firstAyah
+        playRange(surah: surah, from: target, to: lastAyah, reciter: reciter, repeatEach: repeatEach, loop: loop)
+        firstAyah = start
     }
 
     private func syncCurrent(_ item: AVPlayerItem?) {
         guard let item else {
-            playing = false
+            if loop && active {
+                playRange(surah: surah, from: firstAyah, to: lastAyah, reciter: reciter, repeatEach: repeatEach, loop: true)
+            } else {
+                playing = false
+            }
             return
         }
         if let match = items.first(where: { $0.item === item }) { ayah = match.ayah }
