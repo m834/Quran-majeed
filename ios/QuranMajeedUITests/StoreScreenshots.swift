@@ -33,9 +33,15 @@ final class StoreScreenshots: XCTestCase {
     private func assertShowing(page: Int) {
         XCTAssertTrue(header("Page \(page)").waitForExistence(timeout: 5), "Header is not on page \(page)")
         Thread.sleep(forTimeInterval: 2)
+        shot("12-page-\(page)", wait: 0)
         let window = app.windows.firstMatch.frame
         let numbers = app.staticTexts.matching(identifier: "\(page)").allElementsBoundByIndex
-        XCTAssertTrue(numbers.contains { window.contains($0.frame) }, "Page \(page) is not on screen")
+        XCTAssertTrue(numbers.contains { window.contains($0.frame) }, "Page \(page) is not on screen; numbers shown: \(shownNumbers(in: window))")
+    }
+
+    private func shownNumbers(in window: CGRect) -> [String] {
+        app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "[0-9]{1,3}")).allElementsBoundByIndex
+            .map { "\($0.label) at \(Int($0.frame.midX)),\(Int($0.frame.midY)) in \(Int(window.width))x\(Int(window.height))" }
     }
 
     private func openQuran() { app.buttons["Open the Quran"].tap() }
