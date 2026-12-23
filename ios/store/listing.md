@@ -2,7 +2,7 @@
 
 - **Name:** Sabaq: Quran & Hifz
 - **Subtitle:** Read, memorise and revise
-- **Bundle ID:** app.sabaq.quran
+- **Bundle ID:** com.codehustlers.sabaq
 - **Primary category:** Reference. **Secondary:** Education
 - **Price:** Free, no ads, no in-app purchases
 - **Keywords:** hifz,mushaf,indopak,tajweed,surah,ayah,memorize,sabqi,manzil,urdu,translation,recitation,juz,islam

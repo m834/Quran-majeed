@@ -52,7 +52,7 @@ data/
   bundle/fonts/          KFGQPC Uthmanic Hafs, DigitalKhatt Indo-Pak, Noto Nastaliq Urdu
   tools/                 Scripts that rebuild quran.db
 android/                 Gradle project, app id app.quranmajeed
-ios/                     XcodeGen project (project.yml), bundle id app.sabaq.quran, shown as "Sabaq"
+ios/                     XcodeGen project (project.yml), bundle id com.codehustlers.sabaq, shown as "Sabaq"
 ```
 
 ## Build
