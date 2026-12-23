@@ -29,14 +29,15 @@ final class StoreScreenshots: XCTestCase {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
 
-    /// The header and the page on screen both have this number.
+    /// The header and the page on screen both have this number. A long page scrolls, so its number
+    /// can sit below the screen; pages beside it are off to the left or right.
     private func assertShowing(page: Int) {
         XCTAssertTrue(header("Page \(page)").waitForExistence(timeout: 5), "Header is not on page \(page)")
         Thread.sleep(forTimeInterval: 2)
         shot("12-page-\(page)", wait: 0)
         let window = app.windows.firstMatch.frame
         let numbers = app.staticTexts.matching(identifier: "\(page)").allElementsBoundByIndex
-        XCTAssertTrue(numbers.contains { window.contains($0.frame) }, "Page \(page) is not on screen; numbers shown: \(shownNumbers(in: window))")
+        XCTAssertTrue(numbers.contains { $0.frame.minX >= 0 && $0.frame.maxX <= window.width }, "Page \(page) is not on screen; numbers shown: \(shownNumbers(in: window))")
     }
 
     private func shownNumbers(in window: CGRect) -> [String] {
