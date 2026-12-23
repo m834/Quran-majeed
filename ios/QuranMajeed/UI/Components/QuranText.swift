@@ -25,8 +25,9 @@ extension View {
     }
 }
 
-/// QPC V2 and V4 lines measure 15.4 to 16.9 em; a 17.4 em line box fits every line with air between words.
-private let lineEms: CGFloat = 17.4
+/// QPC V2 and V4 lines measure 15.4 to 16.9 em; but on an iPhone the widest tajweed lines still ran
+/// over a 17.4 em box, so leave more room.
+private let lineEms: CGFloat = 18.4
 
 /// One page of the Madani mushaf, drawn line by line with that page's own font: every line fills
 /// the width like the printed page, with the glyphs spread to justify it.
