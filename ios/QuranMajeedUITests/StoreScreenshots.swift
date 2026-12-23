@@ -7,7 +7,8 @@ final class StoreScreenshots: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app.launch()
-        XCTAssertTrue(app.buttons["Open the Quran"].waitForExistence(timeout: 20))
+        let ready = app.buttons["Open the Quran"].waitForExistence(timeout: 30)
+        XCTAssertTrue(ready, "Hub did not open; app state \(app.state.rawValue)")
     }
 
     private func shot(_ name: String, wait: TimeInterval = 1.5) {

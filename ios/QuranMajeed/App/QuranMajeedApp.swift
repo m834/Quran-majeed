@@ -2,7 +2,6 @@ import SwiftUI
 
 @main
 struct QuranMajeedApp: App {
-    @State private var quran = QuranDatabase()
     @State private var user = UserStore()
     @State private var player = RecitationPlayer()
     @State private var reading = ReadingLog()
@@ -17,26 +16,21 @@ struct QuranMajeedApp: App {
                 .environment(reading)
                 .environment(reminders)
                 .environment(hifz)
-                .environment(\.quran, quran)
                 .tint(Palette.emerald)
         }
     }
 }
 
 private struct QuranKey: EnvironmentKey {
-    static let defaultValue: QuranDatabase? = nil
+    static let defaultValue = QuranDatabase.shared
 }
 
 extension EnvironmentValues {
-    var quranDB: QuranDatabase? {
+    /// The bundled Quran database. SwiftUI reads the current value before it writes a new one,
+    /// so this needs a real default rather than an optional that is unwrapped.
+    var quran: QuranDatabase {
         get { self[QuranKey.self] }
         set { self[QuranKey.self] = newValue }
-    }
-
-    /// The bundled Quran database. Set once at the app root.
-    var quran: QuranDatabase {
-        get { quranDB! }
-        set { quranDB = newValue }
     }
 }
 

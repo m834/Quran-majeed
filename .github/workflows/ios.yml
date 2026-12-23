@@ -24,6 +24,13 @@ jobs:
             -destination "platform=iOS Simulator,name=$name" -resultBundlePath /tmp/result.xcresult \
             CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/test.log | grep -E "error:|Test Case|\*\* |crash" | head -n 150
           exit ${PIPESTATUS[0]}
+      - name: Crash reports
+        if: failure()
+        run: |
+          for f in ~/Library/Logs/DiagnosticReports/QuranMajeed*.ips; do
+            [ -e "$f" ] || { echo "No crash reports"; break; }
+            echo "== $f"; grep -E '"symbol"|"termination"|"asi"' "$f" | head -40
+          done
       - name: Collect screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path /tmp/result.xcresult --output-path /tmp/shots
@@ -32,6 +39,23 @@ jobs:
         with:
           name: ios-screenshots
           path: /tmp/shots
+      - name: Small copies of the screenshots in the log
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import base64, json, subprocess
+          for test in json.load(open("/tmp/shots/manifest.json")):
+              for a in test["attachments"]:
+                  if not a["suggestedHumanReadableName"][:2].isdigit():
+                      continue
+                  out = "/tmp/small.jpg"
+                  subprocess.run(["sips", "-Z", "1000", "-s", "format", "jpeg", "-s", "formatOptions", "55",
+                                  "/tmp/shots/" + a["exportedFileName"], "--out", out], check=True, stdout=subprocess.DEVNULL)
+                  data = base64.b64encode(open(out, "rb").read()).decode()
+                  print("SHOT", a["suggestedHumanReadableName"][:20], "BEGIN")
+                  for i in range(0, len(data), 4000):
+                      print("SHOTDATA", data[i:i + 4000])
+          PY
 
   release-build:
     runs-on: macos-latest

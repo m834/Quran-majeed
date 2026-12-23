@@ -4,6 +4,7 @@ import SQLite3
 /// Read-only access to the bundled Quran database (data/bundle/quran.db), opened in place
 /// from the app bundle. Queries are small and indexed, so they run synchronously.
 final class QuranDatabase {
+    static let shared = QuranDatabase()
     static let pageCount = 604
 
     private var db: OpaquePointer?
