@@ -7,7 +7,7 @@ final class StoreScreenshots: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
         app.launch()
-        XCTAssertTrue(app.buttons["Open Quran Majeed"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Open the Quran"].waitForExistence(timeout: 20))
     }
 
     private func shot(_ name: String, wait: TimeInterval = 1.5) {
@@ -24,7 +24,7 @@ final class StoreScreenshots: XCTestCase {
         e.tap()
     }
 
-    private func openQuran() { app.buttons["Open Quran Majeed"].tap() }
+    private func openQuran() { app.buttons["Open the Quran"].tap() }
 
     func testHubAndAbout() {
         shot("01-hub")

@@ -19,10 +19,10 @@ struct SplashView: View {
                 }
                 .frame(width: 168, height: 168)
                 .overlay(Image(systemName: "book").font(.system(size: 30, weight: .light)).foregroundStyle(.white))
-                .accessibilityLabel("Quran Majeed emblem")
+                .accessibilityLabel("Sabaq emblem")
                 VStack(spacing: 4) {
                     Text("القرآن المجيد").font(AppFont.quran(40)).foregroundStyle(Palette.cream)
-                    Text("QURAN MAJEED").font(.system(size: 22, weight: .semibold)).tracking(3).foregroundStyle(.white)
+                    Text("SABAQ").font(.system(size: 22, weight: .semibold)).tracking(3).foregroundStyle(.white)
                 }
             }
         }
@@ -52,7 +52,7 @@ struct HubView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Assalamu alaikum").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
-                            ScreenTitle(text: "Quran Majeed")
+                            ScreenTitle(text: "Sabaq")
                         }
                         Spacer()
                         Button { showAppearance = true } label: {
@@ -89,7 +89,7 @@ struct HubView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("القرآن المجيد").font(AppFont.quran(30)).foregroundStyle(Palette.cream)
-                        Text("Quran Majeed").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
+                        Text("The Quran").font(.system(size: 26, weight: .bold)).foregroundStyle(.white)
                         Text("Read, listen and understand").font(.system(size: 14)).foregroundStyle(Palette.emeraldOnDark)
                     }
                     if let last = user.lastRead {
@@ -124,7 +124,7 @@ struct HubView: View {
             .shadow(color: Palette.emerald.opacity(0.3), radius: 16, y: 14)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Open Quran Majeed")
+        .accessibilityLabel("Open the Quran")
     }
 }
 

@@ -70,7 +70,7 @@ struct QuranHomeView: View {
                             .foregroundStyle(Palette.emerald).padding(.vertical, 4)
                     }
                     .buttonStyle(.plain)
-                    ScreenTitle(text: "Quran Majeed")
+                    ScreenTitle(text: "Quran")
                     continueCard.padding(.top, 22)
                     TodayCard { path.append(Route.progress) }.padding(.top, 14)
                     HifzCard { path.append(Route.hifz) }.padding(.top, 14)
