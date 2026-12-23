@@ -7,20 +7,48 @@ on:
     paths: ["ios/**", "data/bundle/**", ".github/workflows/ios.yml"]
 
 jobs:
-  build:
+  test:
     runs-on: macos-latest
     defaults:
       run:
         working-directory: ios
     steps:
       - uses: actions/checkout@v4
-      - name: Install XcodeGen
-        run: brew install xcodegen
       - name: Generate Xcode project
-        run: xcodegen generate
-      - name: Build for the simulator
+        run: brew install xcodegen && xcodegen generate
+      - name: Walk through the app on an iPhone simulator
         run: |
-          xcodebuild -project QuranMajeed.xcodeproj -scheme QuranMajeed \
-            -destination 'generic/platform=iOS Simulator' \
-            -configuration Debug CODE_SIGNING_ALLOWED=NO build | tee build.log | grep -E "error:|warning: .*(deprecat|concurren)|BUILD" | sort -u | head -n 150
+          xcrun simctl list devices available | grep iPhone
+          name=$(xcrun simctl list devices available | grep -oE 'iPhone [0-9]+ Pro Max' | sort -V | tail -1)
+          xcodebuild test -project QuranMajeed.xcodeproj -scheme QuranMajeed \
+            -destination "platform=iOS Simulator,name=$name" -resultBundlePath /tmp/result.xcresult \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/test.log | grep -E "error:|Test Case|\*\* |crash" | head -n 150
           exit ${PIPESTATUS[0]}
+      - name: Collect screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path /tmp/result.xcresult --output-path /tmp/shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
+          path: /tmp/shots
+
+  release-build:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate Xcode project
+        run: brew install xcodegen && xcodegen generate
+      - name: Archive for a real iPhone (unsigned)
+        run: |
+          xcodebuild archive -project QuranMajeed.xcodeproj -scheme QuranMajeed \
+            -destination 'generic/platform=iOS' -archivePath /tmp/QuranMajeed.xcarchive \
+            CODE_SIGNING_ALLOWED=NO 2>&1 | tee /tmp/archive.log | grep -E "error:|\*\* " | head -n 100
+          status=${PIPESTATUS[0]}
+          app=/tmp/QuranMajeed.xcarchive/Products/Applications/QuranMajeed.app
+          ls -R "$app" | head -40; du -sh "$app"
+          plutil -p "$app/Info.plist" | grep -E "DTXcode|DTSDK|Version|BundleIdentifier"
+          exit $status

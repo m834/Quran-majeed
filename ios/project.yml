@@ -44,3 +44,22 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: app.quranmajeed
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  QuranMajeedUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [QuranMajeedUITests]
+    dependencies:
+      - target: QuranMajeed
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.quranmajeed.uitests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  QuranMajeed:
+    build:
+      targets:
+        QuranMajeed: all
+    test:
+      targets: [QuranMajeedUITests]
+    archive:
+      config: Release
