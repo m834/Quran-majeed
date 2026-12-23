@@ -2,7 +2,7 @@ name: iOS
 
 on:
   push:
-    branches: [main]
+    branches: [main, "claude/**"]
   pull_request:
     paths: ["ios/**", "data/bundle/**", ".github/workflows/ios.yml"]
 
@@ -22,5 +22,5 @@ jobs:
         run: |
           xcodebuild -project QuranMajeed.xcodeproj -scheme QuranMajeed \
             -destination 'generic/platform=iOS Simulator' \
-            -configuration Debug CODE_SIGNING_ALLOWED=NO build | tail -n 40
+            -configuration Debug CODE_SIGNING_ALLOWED=NO build | tee build.log | grep -E "error:|warning: .*(deprecat|concurren)|BUILD" | sort -u | head -n 150
           exit ${PIPESTATUS[0]}
