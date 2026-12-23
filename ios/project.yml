@@ -29,6 +29,8 @@ targets:
       path: QuranMajeed/Resources/Info.plist
       properties:
         CFBundleDisplayName: Sabaq
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchEmblem
