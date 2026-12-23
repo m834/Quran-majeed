@@ -146,7 +146,7 @@ private struct ResultCard: View {
                 RefBadge(text: hit.ayah.ref)
             }
             Text(hit.ayah.text).font(AppFont.quran(22)).lineSpacing(12).lineLimit(3)
-                .frame(maxWidth: .infinity, alignment: .trailing).multilineTextAlignment(.trailing)
+                .frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
                 .environment(\.layoutDirection, .rightToLeft)
             Text(highlighted).font(.system(size: 14)).foregroundStyle(Palette.inkSoft).lineLimit(4)
         }

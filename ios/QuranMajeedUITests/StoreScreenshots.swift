@@ -25,6 +25,19 @@ final class StoreScreenshots: XCTestCase {
         e.tap()
     }
 
+    private func header(_ text: String) -> XCUIElement {
+        app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    }
+
+    /// The header and the page on screen both have this number.
+    private func assertShowing(page: Int) {
+        XCTAssertTrue(header("Page \(page)").waitForExistence(timeout: 5), "Header is not on page \(page)")
+        Thread.sleep(forTimeInterval: 2)
+        let window = app.windows.firstMatch.frame
+        let numbers = app.staticTexts.matching(identifier: "\(page)").allElementsBoundByIndex
+        XCTAssertTrue(numbers.contains { window.contains($0.frame) }, "Page \(page) is not on screen")
+    }
+
     private func openQuran() { app.buttons["Open the Quran"].tap() }
 
     func testHubAndAbout() {
@@ -42,9 +55,23 @@ final class StoreScreenshots: XCTestCase {
         shot("03-translation")
         tap("Mushaf view")
         XCTAssertTrue(app.buttons["Translation view"].waitForExistence(timeout: 10))
-        shot("04-mushaf", wait: 4)
+        assertShowing(page: 562)
+        shot("04-mushaf")
+        // The next page is on the left, as in a printed mushaf.
+        app.swipeRight()
+        assertShowing(page: 563)
         tap("Reading settings")
         shot("05-settings")
+        // A new layout has other page numbers but stays on the same ayah.
+        tap("15 lines")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        XCTAssertTrue(header("15 lines").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Al-Mulk"].exists)
+        shot("10-indopak-15", wait: 3)
+        tap("Reading settings")
+        tap("Mushaf Tajweed")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        shot("11-tajweed", wait: 8)
     }
 
     func testSearch() {

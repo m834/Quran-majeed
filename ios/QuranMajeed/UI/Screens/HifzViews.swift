@@ -313,7 +313,7 @@ struct HifzSessionView: View {
                                         Text(firstLetters(script == .indopak ? a.indopak : a.text))
                                             .font(AppFont.forScript(script, user.settings.arabicSize)).foregroundStyle(Palette.inkSoft)
                                     } else {
-                                        VStack(alignment: .trailing, spacing: 10) {
+                                        VStack(alignment: .leading, spacing: 10) {
                                             let lines = min(6, max(1, a.text.count / 45))
                                             ForEach(0..<lines, id: \.self) { i in
                                                 Capsule().fill(Palette.sand).frame(height: 14)
@@ -323,8 +323,8 @@ struct HifzSessionView: View {
                                         }
                                     }
                                 }
-                                .frame(maxWidth: .infinity, alignment: .trailing)
-                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .multilineTextAlignment(.leading)
                                 .environment(\.layoutDirection, .rightToLeft)
                             }
                             .padding(16)

@@ -176,15 +176,15 @@ private struct AyahCard: View {
                         .foregroundStyle(colors.ink)
                 }
             }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .multilineTextAlignment(.leading)
                 .environment(\.layoutDirection, .rightToLeft)
             if user.settings.translation.showsEnglish {
                 Text(ayah.en).font(.system(size: 15)).lineSpacing(4).foregroundStyle(colors.ink.opacity(0.86))
             }
             if user.settings.translation.showsUrdu {
                 Text(ayah.ur).font(AppFont.urdu(16)).lineSpacing(10).foregroundStyle(colors.ink.opacity(0.86))
-                    .frame(maxWidth: .infinity, alignment: .trailing).multilineTextAlignment(.trailing)
+                    .frame(maxWidth: .infinity, alignment: .leading).multilineTextAlignment(.leading)
                     .environment(\.layoutDirection, .rightToLeft)
             }
         }
@@ -376,6 +376,8 @@ struct MushafView: View {
     @State private var anchorId = 0
     @State private var autoTurn = false
     @State private var scrolledPage: Int?
+    /// Goes up when the app, not a swipe, picks the page, so the pager is rebuilt on it.
+    @State private var jump = 0
     @Environment(ReadingLog.self) private var reading
 
     /// 13, 15 or 16 when reading an Indo-Pak mushaf layout, 0 for the Madani pages.
@@ -408,7 +410,10 @@ struct MushafView: View {
                 }
                 .padding(.horizontal, 8)
                 let pages = 1...quran.pageCount(lines: lines)
-                if user.settings.pageScroll {
+                if jump == 0 {
+                    // The first page is worked out in onAppear; a pager built before that opens on page 1.
+                    Color.clear
+                } else if user.settings.pageScroll {
                     GeometryReader { geo in
                         ScrollView {
                             LazyVStack(spacing: 0) {
@@ -422,18 +427,19 @@ struct MushafView: View {
                         .scrollPosition(id: $scrolledPage, anchor: .top)
                         .environment(\.pageBottom, 6)
                     }
-                    .id("scroll-\(lines)")
+                    .id("scroll-\(lines)-\(jump)")
                     .onAppear { scrolledPage = page }
                     .onChange(of: scrolledPage) { _, p in if let p, p != page { page = p } }
                 } else {
+                    // Last page first, so pages turn right to left. A right-to-left pager opens on the wrong page.
                     TabView(selection: $page) {
-                        ForEach(pages, id: \.self) { p in
-                            pageView(p, colors).tag(p)
+                        ForEach(pages.reversed(), id: \.self) { p in
+                            pageView(p, colors).environment(\.layoutDirection, .rightToLeft).tag(p)
                         }
                     }
                     .tabViewStyle(.page(indexDisplayMode: .never))
-                    .environment(\.layoutDirection, .rightToLeft)
-                    .id(lines)
+                    .environment(\.layoutDirection, .leftToRight)
+                    .id("book-\(lines)-\(jump)")
                 }
             }
             if autoTurn && selected == nil {
@@ -449,6 +455,7 @@ struct MushafView: View {
         .onAppear {
             anchorId = quran.firstAyah(lines: 0, page: startPage)?.id ?? 1
             page = quran.page(lines: ipLines, ayahId: anchorId)
+            jump += 1
         }
         .trackReadingTime()
         .task(id: "\(page)-\(ipLines)") {
@@ -460,6 +467,7 @@ struct MushafView: View {
         .onChange(of: ipLines) { _, lines in
             // Keep the reader on the same ayah when the layout changes.
             page = quran.page(lines: lines, ayahId: anchorId)
+            jump += 1
         }
         .onChange(of: page) { _, p in
             selected = nil

@@ -186,8 +186,8 @@ private struct QuestionView: View {
 
     private func arabic(_ t: String, size: CGFloat? = nil) -> some View {
         Text(t).font(AppFont.forScript(script, size ?? user.settings.arabicSize))
-            .multilineTextAlignment(.trailing)
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.layoutDirection, .rightToLeft)
     }
 
