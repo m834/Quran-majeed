@@ -10,6 +10,7 @@ on:
   pull_request:
     paths: ["ios/**", "data/bundle/**", ".github/workflows/ios.yml"]
 
+# One job, because GitHub is often short of macOS machines.
 jobs:
   test:
     runs-on: macos-latest
@@ -60,17 +61,8 @@ jobs:
                   for i in range(0, len(data), 4000):
                       print("SHOTDATA", data[i:i + 4000])
           PY
-
-  release-build:
-    runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: ios
-    steps:
-      - uses: actions/checkout@v4
-      - name: Generate Xcode project
-        run: brew install xcodegen && xcodegen generate
       - name: Archive for a real iPhone (unsigned)
+        if: always()
         run: |
           xcodebuild archive -project QuranMajeed.xcodeproj -scheme QuranMajeed \
             -destination 'generic/platform=iOS' -archivePath /tmp/QuranMajeed.xcarchive \
